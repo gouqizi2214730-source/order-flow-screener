@@ -53,10 +53,10 @@ const VENUES: Record<"perpetual" | "spot", { value: Venue; label: string }[]> = 
 const PANEL_ITEMS: { key: keyof PanelVisibility; label: string; hint: string; group: "Chart" | "Studies" | "Sidebar" }[] = [
   { key: "volumeProfile", label: "Session profile", hint: "Volume by price beside the footprint", group: "Chart" },
   { key: "heatmap", label: "Traded-volume heatmap", hint: "Executed volume by price", group: "Chart" },
-  { key: "cvd", label: "Cumulative delta", hint: "CVD with price overlay", group: "Studies" },
+  { key: "cvd", label: "Cumulative delta", hint: "CVD, or spot vs perp CVD split", group: "Studies" },
   { key: "volumeZ", label: "Volume z-score", hint: "Unusual participation", group: "Studies" },
   { key: "openInterest", label: "Open interest", hint: "OI with price and regime (perps)", group: "Studies" },
-  { key: "liquidations", label: "Liquidations", hint: "Forced longs / shorts per bucket (perps)", group: "Studies" },
+  { key: "liquidations", label: "Liquidations", hint: "Forced closes, or estimated liquidation heatmap (perps)", group: "Studies" },
   { key: "venues", label: "Venues", hint: "Price, flow and lead / lag by venue", group: "Studies" },
   { key: "volatility", label: "Realized volatility", hint: "RV, ATR, Parkinson", group: "Studies" },
   { key: "depthOfMarket", label: "Market depth", hint: "Cumulative liquidity curve", group: "Studies" },
@@ -83,6 +83,8 @@ export default function TopBar() {
   const toolProfile = useUIStore((s) => s.toolProfile);
   const setToolProfile = useUIStore((s) => s.setToolProfile);
   const setPanelVisible = useUIStore((s) => s.setPanelVisible);
+  const view = useUIStore((s) => s.view);
+  const setView = useUIStore((s) => s.setView);
   const layoutMode = useLayoutStore((s) => s.mode);
   const gridLayout = useLayoutStore((s) => s.layout);
   const addGridPanel = useLayoutStore((s) => s.addPanel);
@@ -266,6 +268,18 @@ export default function TopBar() {
 
       <div className="topbar-spacer" />
 
+      <div className="topbar-group">
+        <Segmented
+          value={view}
+          onChange={setView}
+          ariaLabel="View"
+          options={[
+            { value: "terminal", label: <span className="view-switch-label"><Icon.Footprint /><span className="hide-compact">Terminal</span></span>, title: "Footprint, book, tape and studies" },
+            { value: "surfaces", label: <span className="view-switch-label"><Icon.Box /><span className="hide-compact">3D Surfaces</span></span>, title: "Liquidity, liquidation, funding and OI surfaces in 3D" },
+          ]}
+        />
+      </div>
+
       <div className="topbar-group topbar-tools">
         <AlertsMenu />
         <RecordingsMenu />
@@ -273,7 +287,7 @@ export default function TopBar() {
       </div>
 
       <div className="topbar-group">
-        {layoutMode === "classic" && <Segmented value={toolProfile} onChange={setToolProfile} options={PROFILES} ariaLabel="Workspace" />}
+        {layoutMode === "classic" && view === "terminal" && <Segmented value={toolProfile} onChange={setToolProfile} options={PROFILES} ariaLabel="Workspace" />}
         <LayoutMenu />
         <Menu hint="Panels" label={<><Icon.Layout /><span className="hide-compact">Panels</span></>}>
           {(["Chart", "Studies", "Sidebar"] as const).map((group) => (

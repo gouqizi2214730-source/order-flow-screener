@@ -2,6 +2,10 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { applyTheme, type Theme } from "@/lib/theme";
 import type { HeatmapSettings, PanelVisibility, ToolProfile } from "@/lib/types/market";
+import type { SurfaceKind } from "@/lib/engine/surfaces";
+
+/** The terminal workspace, or the full-window 3D surfaces view. */
+export type AppView = "terminal" | "surfaces";
 
 // Workspace presets. Each profile is a starting layout; panels stay
 // individually toggleable from the Panels menu.
@@ -24,6 +28,11 @@ export const PROFILE_PANELS: Record<ToolProfile, PanelVisibility> = {
 };
 
 export type FootprintMode = "bidask" | "delta" | "volume";
+
+/** Cumulative delta: the selected market alone, or spot and perps split. */
+export type CvdView = "market" | "spotPerp";
+/** Liquidations: realised forced closes over time, or estimated levels by price. */
+export type LiquidationView = "timeline" | "heatmap";
 
 export interface IndicatorSettings {
   vwap: boolean;
@@ -89,6 +98,14 @@ interface UIStore {
   indicators: IndicatorSettings;
   /** The studies dock under the chart starts folded into a single bar. */
   studiesCollapsed: boolean;
+  view: AppView;
+  surface: SurfaceKind;
+  cvdView: CvdView;
+  liquidationView: LiquidationView;
+  setCvdView: (view: CvdView) => void;
+  setLiquidationView: (view: LiquidationView) => void;
+  setView: (view: AppView) => void;
+  setSurface: (surface: SurfaceKind) => void;
   setStudiesCollapsed: (collapsed: boolean) => void;
   setIndicator: <K extends keyof IndicatorSettings>(key: K, value: IndicatorSettings[K]) => void;
   resetIndicators: () => void;
@@ -109,6 +126,14 @@ export const useUIStore = create<UIStore>()(
       footprintMode: "bidask",
       indicators: DEFAULT_INDICATORS,
       studiesCollapsed: true,
+      view: "terminal",
+      surface: "liquidity",
+      cvdView: "market",
+      liquidationView: "timeline",
+      setCvdView: (cvdView) => set({ cvdView }),
+      setLiquidationView: (liquidationView) => set({ liquidationView }),
+      setView: (view) => set({ view }),
+      setSurface: (surface) => set({ surface }),
       setStudiesCollapsed: (studiesCollapsed) => set({ studiesCollapsed }),
       setIndicator: (key, value) => set((state) => ({ indicators: { ...state.indicators, [key]: value } })),
       resetIndicators: () => set({ indicators: DEFAULT_INDICATORS }),
@@ -147,6 +172,10 @@ export const useUIStore = create<UIStore>()(
         footprintMode: state.footprintMode,
         indicators: state.indicators,
         studiesCollapsed: state.studiesCollapsed,
+        view: state.view,
+        surface: state.surface,
+        cvdView: state.cvdView,
+        liquidationView: state.liquidationView,
       }),
       // v3 (glass redesign): keep everything, but fold away the prior-day
       // levels that earlier versions switched on by default.
@@ -166,6 +195,8 @@ export const useUIStore = create<UIStore>()(
           panels: { ...current.panels, ...(saved.panels ?? {}) },
           indicators: { ...DEFAULT_INDICATORS, ...(saved.indicators ?? {}) },
           heatmap: { ...current.heatmap, ...(saved.heatmap ?? {}) },
+          cvdView: saved.cvdView === "spotPerp" ? "spotPerp" : "market",
+          liquidationView: saved.liquidationView === "heatmap" ? "heatmap" : "timeline",
         };
       },
     }
