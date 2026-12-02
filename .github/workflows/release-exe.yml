@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Release 版本标签 (例如 v2.3.0)"
         required: false
-        default: "v2.3.0"
+        default: ""
   push:
     branches:
       - main
@@ -78,10 +78,16 @@ jobs:
 
           $backupDir = Join-Path $env:RUNNER_TEMP "cn_custom_backup"
           Copy-Item -Path "$backupDir\*" -Destination "." -Recurse -Force
+          $verNum = "2.3.${{ github.run_number }}"
+          $tagVer = "v$verNum"
+          (Get-Content "updater.py" -Raw) -replace 'APP_VERSION\s*=\s*"[^"]+"', "APP_VERSION = `"$tagVer`"" | Set-Content "updater.py" -Encoding UTF8
+          if (Test-Path "installer/order-flow-screener.iss") {
+            (Get-Content "installer/order-flow-screener.iss" -Raw) -replace 'AppVersion=.*', "AppVersion=$verNum" | Set-Content "installer/order-flow-screener.iss" -Encoding UTF8
+          }
 
           if ((git status --porcelain).Length -gt 0) {
             git add -A
-            git commit -m "chore(sync): auto-sync upstream zadescoxp/order-flow-screener & preserve Chinese PySide6 GUI" || $true
+            git commit -m "chore(sync): auto-sync upstream zadescoxp/order-flow-screener & preserve Chinese PySide6 GUI [skip ci]" || $true
             git push origin HEAD:main || $true
           }
 
@@ -156,7 +162,7 @@ jobs:
         run: |
           $tag = "${{ github.event.inputs.release_tag }}"
           if ([string]::IsNullOrWhiteSpace($tag)) {
-            $tag = "v2.3.0"
+            $tag = "v2.3.${{ github.run_number }}"
           }
           $hash = (Get-FileHash "dist/OrderFlowScreener-Setup-win64.exe" -Algorithm SHA256).Hash
           $sizeMB = [math]::Round((Get-Item "dist/OrderFlowScreener-Setup-win64.exe").Length / 1MB, 2)
