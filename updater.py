@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional, Callable
 
 
-APP_VERSION = "v2.3.20"
+APP_VERSION = "v2.3.21"
 FORK_REPO = "gouqizi2214730-source/order-flow-screener"
 UPSTREAM_REPO = "zadescoxp/order-flow-screener"
 INSTALLER_ASSET_NAME = "OrderFlowScreener-Setup-win64.exe"
@@ -180,6 +180,7 @@ class AutoUpdater:
                 "installer_path": str(installer_path),
                 "message": f"自动下载或启动安装器失败: {e}",
             }
+
 
 
 
