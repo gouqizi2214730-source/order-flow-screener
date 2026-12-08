@@ -1,5 +1,6 @@
 import { BaseExchangeAdapter } from "./base";
 import { VENUE_CONFIG } from "@/lib/config/venues";
+import { getEffectiveFinnhubApiKey } from "@/lib/store/runtimeConfigStore";
 import type {
   NormalizedOrderBook,
   NormalizedTrade,
@@ -82,13 +83,13 @@ abstract class ForexAdapter extends BaseExchangeAdapter {
 export class FinnhubForexAdapter extends ForexAdapter {
   readonly venue: Venue = "finnhub-forex";
   protected buildWsUrl(): string {
-    const token = process.env.NEXT_PUBLIC_FINNHUB_API_KEY;
-    return `${VENUE_CONFIG[this.venue]!.websocketUrl}?token=${encodeURIComponent(token ?? "")}`;
+    const token = getEffectiveFinnhubApiKey();
+    return `${VENUE_CONFIG[this.venue]!.websocketUrl}?token=${encodeURIComponent(token)}`;
   }
 
   protected subscribe(): void {
-    if (!process.env.NEXT_PUBLIC_FINNHUB_API_KEY) {
-      this.reportError("Missing NEXT_PUBLIC_FINNHUB_API_KEY");
+    if (!getEffectiveFinnhubApiKey()) {
+      this.reportError("未配置 Finnhub API Key（请在右上角「数据源中心」填写）");
       return;
     }
     this.ws?.send(JSON.stringify({ type: "subscribe", symbol: VENUE_CONFIG[this.venue]!.formatSymbol(this.symbol) }));

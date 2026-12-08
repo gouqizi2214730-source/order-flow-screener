@@ -19,6 +19,8 @@ import { useMarketSession } from "@/lib/session/SessionContext";
 import { usePriorSessions } from "@/hooks/usePriorSessions";
 import type { BigTrade, FootprintCandle, NormalizedLiquidation, VolumeProfile } from "@/lib/types/market";
 import { displaySymbol } from "@/lib/config/stocks";
+import { useLocale } from "@/hooks/useLocale";
+import { venueDisplayName } from "@/lib/i18n";
 
 type BadgeHit = { x: number; y: number; r: number };
 type Bubble =
@@ -66,12 +68,6 @@ const SUMMARY_ROW_H = 15;
 const SUMMARY_H = SUMMARY_ROWS.length * SUMMARY_ROW_H;
 const RIGHT_PAD = 28;
 const STRIP_W = 7; // OHLC strip at the left of each column
-
-const MODES: { value: FootprintMode; label: string; title: string }[] = [
-  { value: "bidask", label: "Bid × Ask", title: "Sell volume (hit bid) × buy volume (lifted ask)" },
-  { value: "delta", label: "Delta", title: "Buy minus sell volume per level" },
-  { value: "volume", label: "Volume", title: "Total volume per level" },
-];
 
 interface View {
   scrollX: number; // px scrolled back in time from the live edge
@@ -123,6 +119,7 @@ function volumeHeat(ink: string, t: number): string {
 }
 
 export default function FootprintChart() {
+  const { locale, t } = useLocale();
   const candles = useSessionStore((s) => s.candles);
   const currentCandle = useSessionStore((s) => s.currentCandle);
   const tickSize = useSessionStore((s) => s.tickSize);
@@ -807,16 +804,16 @@ export default function FootprintChart() {
         .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
         .map(([v, vol]) => `${VENUE_LABEL[v] ?? v}: ${formatCompact(vol ?? 0)} (${(((vol ?? 0) / candle.volume) * 100).toFixed(0)}%)`);
       showTooltip(
-        `Candle ${formatHM(candle.openTime)}`,
+        `${t("K 线", "Candle")} ${formatHM(candle.openTime)}`,
         [
-          `Open: ${formatPriceValue(candle.open, decimals)}`,
-          `High: ${formatPriceValue(candle.high, decimals)}`,
-          `Low: ${formatPriceValue(candle.low, decimals)}`,
-          `Close: ${formatPriceValue(candle.close, decimals)}`,
-          `Volume: ${formatCompact(candle.volume, 2)}`,
+          `${t("开盘", "Open")}: ${formatPriceValue(candle.open, decimals)}`,
+          `${t("最高", "High")}: ${formatPriceValue(candle.high, decimals)}`,
+          `${t("最低", "Low")}: ${formatPriceValue(candle.low, decimals)}`,
+          `${t("收盘", "Close")}: ${formatPriceValue(candle.close, decimals)}`,
+          `${t("成交量", "Volume")}: ${formatCompact(candle.volume, 2)}`,
           `Delta: ${formatSigned(candle.delta, 2)} (${candle.volume ? ((candle.delta / candle.volume) * 100).toFixed(1) : "0"}%)`,
           `CVD: ${formatSigned(candle.cumulativeDelta, 2)}`,
-          `Trades: ${candle.tradeCount.toLocaleString()}`,
+          `${t("成交笔数", "Trades")}: ${candle.tradeCount.toLocaleString()}`,
           ...(venues.length > 1 ? ["", ...venues] : []),
         ].join("\n"),
         e
@@ -829,20 +826,20 @@ export default function FootprintChart() {
     if (micro) {
       const ev = micro.event;
       setCrosshair(candle.openTime, ev.price);
-      const held = ev.side === "bid" ? "Bid held" : "Offer held";
+      const held = ev.side === "bid" ? t("买盘承接", "Bid held") : t("卖盘压制", "Offer held");
       showTooltip(
-        ev.kind === "absorption" ? `Absorption · ${held}` : `Iceberg · ${held}`,
+        ev.kind === "absorption" ? `${t("被动吸收 ABS", "Absorption")} · ${held}` : `${t("冰山单 Iceberg", "Iceberg")} · ${held}`,
         [
-          `Price: ${formatPriceValue(ev.price, decimals)}`,
+          `${t("价位", "Price")}: ${formatPriceValue(ev.price, decimals)}`,
           ev.kind === "absorption"
-            ? `Aggressive ${ev.side === "bid" ? "selling" : "buying"} at the level: ${formatCompact(ev.volume, 3)} ($${formatCompact(ev.notional, 1)}), ${ev.ratio.toFixed(1)}× an average 10 s window`
-            : `Traded into the level: ${formatCompact(ev.volume, 3)} ($${formatCompact(ev.notional, 1)}), ${ev.ratio.toFixed(1)}× its displayed size`,
-          `Window: ${formatClock(ev.start)} – ${formatClock(ev.time)}`,
-          ...(ev.venue ? [`Venue: ${VENUE_LABEL[ev.venue] ?? ev.venue}`] : []),
+            ? `${t("主动冲击量", "Aggressive flow")}: ${formatCompact(ev.volume, 3)} ($${formatCompact(ev.notional, 1)})，${ev.ratio.toFixed(1)}× ${t("10s 均量", "avg 10s window")}`
+            : `${t("击穿吃单量", "Traded into level")}: ${formatCompact(ev.volume, 3)} ($${formatCompact(ev.notional, 1)})，${ev.ratio.toFixed(1)}× ${t("挂单显示量", "displayed size")}`,
+          `${t("窗口", "Window")}: ${formatClock(ev.start)} – ${formatClock(ev.time)}`,
+          ...(ev.venue ? [`${t("交易所", "Venue")}: ${venueDisplayName(ev.venue, locale)}`] : []),
           "",
           ev.kind === "absorption"
-            ? "Heavy aggressive volume met resting orders here and price did not trade through. Heuristic: a sign of passive interest, not a guarantee."
-            : "More traded against this level than it displayed, and it kept refilling: likely hidden or replenishing size. Heuristic.",
+            ? t("大量主动市价单遭遇限价盘承接且价格未穿透，属被动主力吸收信号。", "Heavy aggressive volume met resting orders here and price did not trade through.")
+            : t("该价位成交量显著大于显示挂单并持续补单，疑似机构隐藏冰山单。", "More traded against this level than it displayed, and it kept refilling."),
         ].join("\n"),
         e
       );
@@ -859,14 +856,14 @@ export default function FootprintChart() {
       const { trade } = hit;
       setCrosshair(candle.openTime, trade.price);
       showTooltip(
-        `${VENUE_LABEL[trade.venue] ?? trade.venue} · Big ${trade.side} · $${formatCompact(trade.quoteVolume, 2)}`,
+        `${venueDisplayName(trade.venue, locale)} · ${trade.side === "buy" ? t("机构大买", "Big buy") : t("机构大卖", "Big sell")} · $${formatCompact(trade.quoteVolume, 2)}`,
         [
-          `Price: ${formatPriceValue(trade.price, decimals)}`,
-          `Size: ${formatCompact(trade.quantity, 3)} (${trade.ratio.toFixed(1)}× average print)`,
-          `Time: ${formatClock(trade.timestamp, true)}`,
-          `Venue: ${VENUE_LABEL[trade.venue] ?? trade.venue}`,
+          `${t("价格", "Price")}: ${formatPriceValue(trade.price, decimals)}`,
+          `${t("数量", "Size")}: ${formatCompact(trade.quantity, 3)} (${trade.ratio.toFixed(1)}× ${t("会话均笔", "average print")})`,
+          `${t("时间", "Time")}: ${formatClock(trade.timestamp, true)}`,
+          `${t("交易所", "Venue")}: ${venueDisplayName(trade.venue, locale)}`,
           "",
-          trade.side === "buy" ? "An aggressive buyer lifted the offer." : "An aggressive seller hit the bid.",
+          trade.side === "buy" ? t("主动买方市价扫单吃进卖盘。", "An aggressive buyer lifted the offer.") : t("主动卖方市价砸盘击穿买盘。", "An aggressive seller hit the bid."),
         ].join("\n"),
         e
       );
@@ -876,16 +873,16 @@ export default function FootprintChart() {
       const { liq } = hit;
       setCrosshair(candle.openTime, liq.price);
       showTooltip(
-        `${VENUE_LABEL[liq.venue] ?? liq.venue} · ${liq.side === "long" ? "Long" : "Short"} liquidation · $${formatCompact(liq.quoteVolume, 2)}`,
+        `${venueDisplayName(liq.venue, locale)} · ${liq.side === "long" ? t("多单强平", "Long liquidation") : t("空单强平", "Short liquidation")} · $${formatCompact(liq.quoteVolume, 2)}`,
         [
-          `Price: ${formatPriceValue(liq.price, decimals)}`,
-          `Size: ${formatCompact(liq.quantity, 3)}`,
-          `Time: ${formatClock(liq.timestamp, true)}`,
-          `Venue: ${VENUE_LABEL[liq.venue] ?? liq.venue}`,
+          `${t("价格", "Price")}: ${formatPriceValue(liq.price, decimals)}`,
+          `${t("数量", "Size")}: ${formatCompact(liq.quantity, 3)}`,
+          `${t("时间", "Time")}: ${formatClock(liq.timestamp, true)}`,
+          `${t("交易所", "Venue")}: ${venueDisplayName(liq.venue, locale)}`,
           "",
           liq.side === "long"
-            ? "A long position was force-closed with a market sell."
-            : "A short position was force-closed with a market buy.",
+            ? t("多头仓位被系统市价强平卖出。", "A long position was force-closed with a market sell.")
+            : t("空头仓位被系统市价强平买回。", "A short position was force-closed with a market buy."),
         ].join("\n"),
         e
       );
@@ -899,19 +896,19 @@ export default function FootprintChart() {
     showTooltip(
       `${formatPriceValue(price, decimals)} · ${formatHM(candle.openTime)}`,
       [
-        `Sell (bid): ${formatCompact(level.bidVolume, 3)}`,
-        `Buy (ask): ${formatCompact(level.askVolume, 3)}`,
-        `Total: ${formatCompact(level.totalVolume, 3)} (${share.toFixed(1)}% of candle)`,
+        `${t("主动卖 (Bid)", "Sell (bid)")}: ${formatCompact(level.bidVolume, 3)}`,
+        `${t("主动买 (Ask)", "Buy (ask)")}: ${formatCompact(level.askVolume, 3)}`,
+        `${t("总成交", "Total")}: ${formatCompact(level.totalVolume, 3)} (${share.toFixed(1)}%)`,
         `Delta: ${formatSigned(level.delta, 3)}`,
-        `Trades: ${level.buyTrades} buy / ${level.sellTrades} sell`,
-        `Largest print: ${formatCompact(level.maxTradeSize, 3)}`,
+        `${t("笔数", "Trades")}: ${level.buyTrades} ${t("买", "buy")} / ${level.sellTrades} ${t("卖", "sell")}`,
+        `${t("最大单笔", "Largest print")}: ${formatCompact(level.maxTradeSize, 3)}`,
         ...(showLiquidity
           ? (() => {
               const resting = LiquidityHeatmapRenderer.sizeAt(marketSession.manager.depthHistory, Math.min(candle.closeTime, Date.now()), price);
-              return resting === null ? [] : [`Resting (book, latest in candle): ${formatCompact(resting, 3)}`];
+              return resting === null ? [] : [`${t("挂单深度 (Resting)", "Resting (book)")}: ${formatCompact(resting, 3)}`];
             })()
           : []),
-        `Imbalance: ${(() => { const dir = imbalanceOf(level, ind.imbalanceRatio); return dir ? `${dir} ≥ ${ind.imbalanceRatio}×` : "none"; })()}`,
+        `${t("失衡状态", "Imbalance")}: ${(() => { const dir = imbalanceOf(level, ind.imbalanceRatio); return dir ? `${dir === "buy" ? t("买方失衡", "buy") : t("卖方失衡", "sell")} ≥ ${ind.imbalanceRatio}×` : t("无", "none"); })()}`,
       ].join("\n"),
       e
     );
@@ -979,41 +976,46 @@ export default function FootprintChart() {
   };
 
   const tf = timeframe.toUpperCase();
-  const venueLabel = marketType === "forex" ? "FX" : VENUE_LABEL[venue] ?? venue;
+  const venueLabel = marketType === "forex" ? t("外汇", "FX") : venueDisplayName(venue, locale);
+  const modeOptions: { value: FootprintMode; label: string; title: string }[] = [
+    { value: "bidask", label: t("买×卖", "Bid × Ask"), title: t("主动卖单 (Bid) × 主动买单 (Ask)", "Sell volume (hit bid) × buy volume (lifted ask)") },
+    { value: "delta", label: t("净差 Delta", "Delta"), title: t("每价位主动买减主动卖净差", "Buy minus sell volume per level") },
+    { value: "volume", label: t("总量", "Volume"), title: t("每价位总成交量", "Total volume per level") },
+  ];
 
   return (
     <Panel
-      title="Footprint" icon={<Icon.Footprint />}
+      title={t("足迹图", "Footprint")} icon={<Icon.Footprint />}
       subtitle={`${displaySymbol(symbol)} · ${tf} · ${venueLabel}`}
       className="footprint-panel"
       actions={
         <>
-          <Segmented size="xs" value={mode} options={MODES} onChange={setMode} ariaLabel="Footprint cell mode" />
+          <Segmented size="xs" value={mode} options={modeOptions} onChange={setMode} ariaLabel={t("足迹图单元格模式", "Footprint cell mode")} />
           <span className="actions-divider" />
           <IndicatorsMenu />
           <Button
             className={`chip ${showProfile ? "is-active" : ""}`}
             onClick={() => setPanelVisible("volumeProfile", !showProfile)}
-            title="Session volume profile attached to the price ladder"
+            title={t("左侧贴合价位阶梯的当日成交量分布 Profile", "Session volume profile attached to the price ladder")}
           >
-            Profile
+            {t("量分布", "Profile")}
           </Button>
           <Button
             className={`chip ${showHeatmap ? "is-active" : ""}`}
             onClick={() => setHeatmapVisible("tradedVolume", !showHeatmap)}
-            title="Traded-volume heatmap by price (executed volume, not resting liquidity)"
+            title={t("成交量热力图（按已成交量着色）", "Traded-volume heatmap by price")}
           >
-            Heatmap
+            {t("成交热力", "Heatmap")}
           </Button>
           <Button
             className={`chip ${showLiquidity ? "is-active" : ""}`}
             onClick={() => setHeatmapVisible("restingLiquidity", !showLiquidity)}
-            title="Resting-liquidity heatmap: order-book depth over time, summed across the selected venues"
+            title={t("挂单流动性深度热力图（每秒聚合全网订单簿深度）", "Resting-liquidity heatmap: order-book depth over time")}
           >
-            Liquidity
+            {t("流动性热力", "Liquidity")}
           </Button>
-          <Button className="chip" onClick={resetView} title="Follow the live candle and last price (double-click chart)">
-            ⟲ Live
+          <Button className="chip" onClick={resetView} title={t("跟随最新 K 线与现价（双击画布重置）", "Follow the live candle and last price (double-click chart)")}>
+            ⟲ {t("实时跟随", "Live")}
           </Button>
         </>
       }
@@ -1021,19 +1023,19 @@ export default function FootprintChart() {
         <div className="footprint-legend">
           {ind.vwap && <span><i className="lg" style={{ background: ind.vwapColor ?? "var(--vwap)" }} />VWAP{ind.vwapBands ? " ±1σ ±2σ" : ""}</span>}
           {(ind.sessionPoc || ind.valueArea) && <span><i className="lg" style={{ background: ind.pocColor ?? "var(--poc)" }} />POC / VA {Math.round(ind.valueAreaPct * 100)}%</span>}
-          {ind.stackedImbalances && <span><i className="lg lg-stack-buy" /><i className="lg lg-stack-sell" />Stacked ≥{ind.stackedLevels} @ {ind.imbalanceRatio}×</span>}
-          {showLiquidity && <span><i className="lg lg-depth" />Resting liquidity</span>}
+          {ind.stackedImbalances && <span><i className="lg lg-stack-buy" /><i className="lg lg-stack-sell" />{t("堆叠失衡", "Stacked")} ≥{ind.stackedLevels} @ {ind.imbalanceRatio}×</span>}
+          {showLiquidity && <span><i className="lg lg-depth" />{t("挂单深度", "Resting liquidity")}</span>}
           {(ind.absorption || ind.icebergs) && (
-            <span>{ind.absorption && <><i className="lg lg-abs" />Absorption </>}{ind.icebergs && <><i className="lg lg-ice" />Iceberg</>}</span>
+            <span>{ind.absorption && <><i className="lg lg-abs" />{t("吸收 ABS", "Absorption")} </>}{ind.icebergs && <><i className="lg lg-ice" />{t("冰山单", "Iceberg")}</>}</span>
           )}
-          {(ind.priorDay && prior.previous) || (ind.nakedPocs && prior.naked.length) ? <span><i className="lg lg-prior" />Prior day · naked POC</span> : null}
+          {(ind.priorDay && prior.previous) || (ind.nakedPocs && prior.naked.length) ? <span><i className="lg lg-prior" />{t("前日关键位 · 裸 POC", "Prior day · naked POC")}</span> : null}
           {ind.bigTrades && (
-            <span><i className="lg" style={{ background: "var(--buy)" }} /><i className="lg" style={{ background: "var(--sell)" }} />Big prints ≥{ind.bigTradeRatio}×</span>
+            <span><i className="lg" style={{ background: "var(--buy)" }} /><i className="lg" style={{ background: "var(--sell)" }} />{t("大单气泡", "Big prints")} ≥{ind.bigTradeRatio}×</span>
           )}
           {ind.liquidations && marketType === "perpetual" && (
-            <span><i className="lg lg-liq" style={{ background: "var(--sell)" }} /><i className="lg lg-liq" style={{ background: "var(--buy)" }} />Liquidations long / short</span>
+            <span><i className="lg lg-liq" style={{ background: "var(--sell)" }} /><i className="lg lg-liq" style={{ background: "var(--buy)" }} />{t("多/空强平", "Liquidations long / short")}</span>
           )}
-          <span className="legend-hint">Drag to pan · Drag price or time axis to scale · ⌘/Ctrl / Alt+wheel zoom · Double-click to reset</span>
+          <span className="legend-hint">{t("拖拽画布平移 · 拖拽价格/时间轴缩放 · Ctrl/Alt+滚轮缩放 · 双击重置", "Drag to pan · Drag price or time axis to scale · ⌘/Ctrl / Alt+wheel zoom · Double-click to reset")}</span>
         </div>
       }
     >
@@ -1051,8 +1053,8 @@ export default function FootprintChart() {
         {allCandles.length === 0 && (
           <div className="canvas-overlay">
             <div className="spinner" />
-            <strong>Waiting for trades</strong>
-            <span>Building the footprint from the live stream…</span>
+            <strong>{t("正在接入交易所实时流", "Waiting for trades")}</strong>
+            <span>{t("正在从多交易所 WebSocket 构建实时足迹图…", "Building the footprint from the live stream…")}</span>
           </div>
         )}
       </div>

@@ -4,11 +4,13 @@ import React, { useCallback, useRef } from "react";
 import { useSessionStore } from "@/lib/session/SessionContext";
 import { useCanvas, withAlpha, monoFont, type Palette } from "@/hooks/useCanvas";
 import { STUDY_AXIS_W, STUDY_TIME_H, drawEmpty, drawValueAxis, niceStep } from "@/lib/chartUtils";
-import { formatCompact, formatPriceValue, priceDecimals, VENUE_LABEL } from "@/lib/format";
+import { formatCompact, formatPriceValue, priceDecimals } from "@/lib/format";
 import { Icon } from "@/components/ui/Icons";
 import { Panel, Stat } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import type { OrderBookLevel } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
+import { venueDisplayName } from "@/lib/i18n";
 
 // ─── Depth of Market ─────────────────────────────────────────────
 // Cumulative resting liquidity on each side of the mid, with depth
@@ -27,6 +29,7 @@ function depthWithin(levels: OrderBookLevel[], mid: number, bps: number) {
 }
 
 export default function DepthOfMarket() {
+  const { locale, t } = useLocale();
   const orderBook = useSessionStore((s) => s.orderBook);
   const aggregatedBook = useSessionStore((s) => s.aggregatedBook);
   const selectedVenues = useSessionStore((s) => s.selectedVenues);
@@ -49,7 +52,7 @@ export default function DepthOfMarket() {
       const plotB = H - STUDY_TIME_H;
       geometryRef.current = null;
       if (!book || !book.bids.length || !book.asks.length || !mid) {
-        drawEmpty(ctx, W, H, "Waiting for order book…", p);
+        drawEmpty(ctx, W, H, t("正在等待实时订单簿…", "Waiting for order book…"), p);
         return;
       }
       const bids = cumulative(book.bids);
@@ -125,7 +128,7 @@ export default function DepthOfMarket() {
       }
       geometryRef.current = { min, max, plotR };
     },
-    [book, mid, crosshairPrice, decimals]
+    [book, mid, crosshairPrice, decimals, t]
   );
 
   const { containerRef, canvasRef } = useCanvas(draw);
@@ -142,12 +145,12 @@ export default function DepthOfMarket() {
     const size = levels.reduce((s, l) => ((isBid ? l.price >= price : l.price <= price) ? s + l.size : s), 0);
     const distance = ((price - mid) / mid) * 10_000;
     showTooltip(
-      `${isBid ? "Bid" : "Ask"} depth to ${formatPriceValue(price, decimals)}`,
+      `${isBid ? t("买盘累计深度至", "Bid depth to") : t("卖盘累计深度至", "Ask depth to")} ${formatPriceValue(price, decimals)}`,
       [
-        `Distance from mid: ${distance.toFixed(1)} bp`,
-        `Cumulative ${isBid ? "bids" : "asks"}: ${formatCompact(size, 3)}`,
+        `${t("距中间价", "Distance from mid")}: ${distance.toFixed(1)} bp`,
+        `${isBid ? t("累计买单", "Cumulative bids") : t("累计卖单", "Cumulative asks")}: ${formatCompact(size, 3)}`,
         "",
-        `What this means: Size that must trade to push price ${isBid ? "down" : "up"} to this level.`,
+        t("微观含义：将价格推进至该价位所需消耗的被动挂单总量。", `Size that must trade to push price ${isBid ? "down" : "up"} to this level.`),
       ].join("\n"),
       e
     );
@@ -158,18 +161,18 @@ export default function DepthOfMarket() {
   const d25b = book && mid ? depthWithin(book.bids, mid, 25) : 0;
   const d25a = book && mid ? depthWithin(book.asks, mid, 25) : 0;
   const ratio = (b: number, a: number) => (a > 0 ? `${(b / a).toFixed(2)}×` : "—");
-  const source = book && "venue" in book ? VENUE_LABEL[book.venue] ?? book.venue : "Consolidated";
+  const source = book && "venue" in book ? venueDisplayName(book.venue, locale) : t("多所聚合", "Consolidated");
 
   return (
     <Panel
-      title="Market Depth" icon={<Icon.Depth />}
+      title={t("市场深度曲线", "Market Depth")} icon={<Icon.Depth />}
       subtitle={source}
       footer={
         <div className="study-stats">
-          <Stat label="±10 bp bid" value={formatCompact(d10b)} tone="buy" />
-          <Stat label="±10 bp ask" value={formatCompact(d10a)} tone="sell" />
-          <Stat label="Bid/Ask 10bp" value={ratio(d10b, d10a)} />
-          <Stat label="Bid/Ask 25bp" value={ratio(d25b, d25a)} />
+          <Stat label={t("±10bp 买深", "±10 bp bid")} value={formatCompact(d10b)} tone="buy" />
+          <Stat label={t("±10bp 卖深", "±10 bp ask")} value={formatCompact(d10a)} tone="sell" />
+          <Stat label={t("10bp 买卖比", "Bid/Ask 10bp")} value={ratio(d10b, d10a)} />
+          <Stat label={t("25bp 买卖比", "Bid/Ask 25bp")} value={ratio(d25b, d25a)} />
         </div>
       }
     >

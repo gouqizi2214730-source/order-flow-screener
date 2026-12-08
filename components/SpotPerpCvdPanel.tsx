@@ -15,11 +15,13 @@ import {
   drawTimeAxis,
   drawValueAxis,
 } from "@/lib/chartUtils";
-import { formatClock, formatCompact, formatPriceValue, priceDecimals, VENUE_LABEL } from "@/lib/format";
+import { formatClock, formatCompact, formatPriceValue, priceDecimals } from "@/lib/format";
 import { Icon } from "@/components/ui/Icons";
 import { Panel, Segmented, Stat } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import { displaySymbol, isStockSymbol } from "@/lib/config/stocks";
+import { useLocale } from "@/hooks/useLocale";
+import { venueDisplayName } from "@/lib/i18n";
 
 // ─── Spot vs Perp CVD ────────────────────────────────────────────
 // The coin's aggressive flow split by market, summed across every venue
@@ -32,6 +34,7 @@ const SUMMARY_WINDOW_MS = 5 * 60_000;
 const usdSigned = (value: number, digits = 1) => `${value >= 0 ? "+" : "−"}$${formatCompact(Math.abs(value), digits)}`;
 
 export default function SpotPerpCvdPanel({ viewToggle }: { viewToggle: ReactNode }) {
+  const { locale, t } = useLocale();
   const symbol = useSessionStore((s) => s.symbol);
   const marketType = useSessionStore((s) => s.marketType);
   const replaying = useSessionStore((s) => s.replay !== null);
@@ -45,14 +48,14 @@ export default function SpotPerpCvdPanel({ viewToggle }: { viewToggle: ReactNode
   const decimals = priceDecimals(tickSize, points[points.length - 1]?.price);
 
   const emptyText = marketType === "forex"
-    ? "Spot vs perp split is for crypto and metals"
+    ? t("现货 vs 永续拆分仅适用于加密货币与贵金属", "Spot vs perp split is for crypto and metals")
     : replaying
-      ? "Spot vs perp is live only; it pauses during a replay"
+      ? t("现货 vs 永续仅支持实时流，回放模式自动暂停", "Spot vs perp is live only; it pauses during a replay")
       : isStockSymbol(symbol)
-        ? `No spot market for ${displaySymbol(symbol)} (US stock perp)`
-      : !available
-        ? `${symbol} doesn't trade on both spot and perpetual venues`
-        : "Waiting for spot and perp prints…";
+        ? t(`${displaySymbol(symbol)} 为美股永续，无对应加密现货市场`, `No spot market for ${displaySymbol(symbol)} (US stock perp)`)
+        : !available
+          ? t(`${symbol} 未同时在现货和永续交易所上线`, `${symbol} doesn't trade on both spot and perpetual venues`)
+          : t("正在等待现货与永续实时成交…", "Waiting for spot and perp prints…");
 
   const draw = useCallback(
     (ctx: CanvasRenderingContext2D, W: number, H: number, p: Palette) => {
@@ -155,34 +158,52 @@ export default function SpotPerpCvdPanel({ viewToggle }: { viewToggle: ReactNode
     const bar = shown[Math.round(x / slot)];
     if (!bar) return hideTooltip();
     showTooltip(
-      `Spot vs Perp · ${formatClock(bar.time)}`,
+      `${t("现货 vs 永续", "Spot vs Perp")} · ${formatClock(bar.time)}`,
       [
-        `Spot delta: ${usdSigned(bar.spotDelta, 2)} (vol $${formatCompact(bar.spotVolume, 2)})`,
-        `Perp delta: ${usdSigned(bar.perpDelta, 2)} (vol $${formatCompact(bar.perpVolume, 2)})`,
-        ...(bar.price > 0 ? [`Price: ${formatPriceValue(bar.price, decimals)}`] : []),
+        `${t("现货 Delta", "Spot delta")}: ${usdSigned(bar.spotDelta, 2)} (${t("量", "vol")} $${formatCompact(bar.spotVolume, 2)})`,
+        `${t("永续 Delta", "Perp delta")}: ${usdSigned(bar.perpDelta, 2)} (${t("量", "vol")} $${formatCompact(bar.perpVolume, 2)})`,
+        ...(bar.price > 0 ? [`${t("价格", "Price")}: ${formatPriceValue(bar.price, decimals)}`] : []),
         "",
-        "What this means: When spot CVD leads a move, real buyers or sellers are driving it. When only perp CVD moves, it is leveraged positioning, which unwinds more easily. Spot and perps pulling in opposite directions is a divergence worth watching.",
+        t(
+          "微观含义：现货主导通常代表真实资金买盘；仅永续主导往往为杠杆推动，容易回吐；二者反向为值得警惕的背离。",
+          "What this means: When spot CVD leads a move, real buyers or sellers are driving it. When only perp CVD moves, it is leveraged positioning."
+        ),
       ].join("\n"),
       e
     );
   };
 
   const summary = useMemo(() => summarizeSpotPerp(points, SUMMARY_WINDOW_MS), [points]);
-  const leaderText = { spot: "Spot-led", perp: "Perp-led", balanced: "Balanced", none: "—" }[summary.leader];
-  const agreementText = summary.agreement === "diverging"
-    ? `Diverging (spot ${summary.spotDelta >= 0 ? "buying" : "selling"})`
-    : summary.agreement === "aligned" ? "Aligned" : "—";
-  const label = (venues: readonly string[]) => venues.map((v) => VENUE_LABEL[v] ?? v).join(", ");
+  const leaderText = {
+    spot: t("现货主导", "Spot-led"),
+    perp: t("永续主导", "Perp-led"),
+    balanced: t("均衡", "Balanced"),
+    none: "—",
+  }[summary.leader];
+  const agreementText =
+    summary.agreement === "diverging"
+      ? t(
+          `现期背离（现货${summary.spotDelta >= 0 ? "净买" : "净卖"}）`,
+          `Diverging (spot ${summary.spotDelta >= 0 ? "buying" : "selling"})`
+        )
+      : summary.agreement === "aligned"
+        ? t("方向一致", "Aligned")
+        : "—";
+  const label = (venues: readonly string[]) => venues.map((v) => venueDisplayName(v, locale)).join(", ");
 
   return (
     <Panel
-      title="Spot vs Perp CVD" icon={<Icon.Delta />}
-      subtitle={available ? `USD delta · ${spotVenues.length} spot, ${perpVenues.length} perp venues` : "USD delta by market"}
+      title={t("现货 vs 永续 CVD", "Spot vs Perp CVD")} icon={<Icon.Delta />}
+      subtitle={
+        available
+          ? t(`USD 净流 · ${spotVenues.length} 家现货 / ${perpVenues.length} 家永续`, `USD delta · ${spotVenues.length} spot, ${perpVenues.length} perp venues`)
+          : t("按市场拆分的 USD 净流", "USD delta by market")
+      }
       value={
         points.length ? (
           <span className="spot-perp-value">
-            <span className="tone-poc" title={`Spot: ${label(spotVenues)}`}>S {usdSigned(points[points.length - 1].spotCvd)}</span>
-            <span className="tone-vwap" title={`Perp: ${label(perpVenues)}`}>P {usdSigned(points[points.length - 1].perpCvd)}</span>
+            <span className="tone-poc" title={`${t("现货源", "Spot")}: ${label(spotVenues)}`}>S {usdSigned(points[points.length - 1].spotCvd)}</span>
+            <span className="tone-vwap" title={`${t("永续源", "Perp")}: ${label(perpVenues)}`}>P {usdSigned(points[points.length - 1].perpCvd)}</span>
           </span>
         ) : "—"
       }
@@ -190,25 +211,27 @@ export default function SpotPerpCvdPanel({ viewToggle }: { viewToggle: ReactNode
         <>
           {viewToggle}
           <button type="button" className={`ui-button chip ${showPrice ? "is-active" : ""}`} onClick={() => setShowPrice((v) => !v)}>
-            Price
+            {t("叠加价格", "Price")}
           </button>
-          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel="Bar size" />
+          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel={t("采样粒度", "Bar size")} />
         </>
       }
       footer={
         <div className="study-stats">
-          <Stat label="Spot 5m" value={summary.spotVolume ? usdSigned(summary.spotDelta) : "—"} tone={summary.spotDelta >= 0 ? "buy" : "sell"} />
-          <Stat label="Perp 5m" value={summary.perpVolume ? usdSigned(summary.perpDelta) : "—"} tone={summary.perpDelta >= 0 ? "buy" : "sell"} />
+          <Stat label={t("现货 5m", "Spot 5m")} value={summary.spotVolume ? usdSigned(summary.spotDelta) : "—"} tone={summary.spotDelta >= 0 ? "buy" : "sell"} />
+          <Stat label={t("永续 5m", "Perp 5m")} value={summary.perpVolume ? usdSigned(summary.perpDelta) : "—"} tone={summary.perpDelta >= 0 ? "buy" : "sell"} />
           <Stat
-            label="Driver 5m"
+            label={t("5m 驱动方", "Driver 5m")}
             value={leaderText}
             sub={
               summary.agreement === "diverging"
                 ? agreementText
-                : summary.spotShare !== null ? `spot ${Math.round(summary.spotShare * 100)}% of volume` : undefined
+                : summary.spotShare !== null
+                  ? t(`现货占比 ${Math.round(summary.spotShare * 100)}%`, `spot ${Math.round(summary.spotShare * 100)}% of volume`)
+                  : undefined
             }
             tone={summary.agreement === "diverging" ? "warn" : "muted"}
-            title={`Which market's net flow is at least 1.5× the other's over 5 minutes. ${agreementText}.`}
+            title={t(`过去 5 分钟某市场净流 ≥ 另一市场 1.5× 时判定为主导。${agreementText}`, `Which market's net flow is at least 1.5× the other's over 5 minutes. ${agreementText}.`)}
           />
         </div>
       }

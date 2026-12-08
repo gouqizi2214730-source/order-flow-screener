@@ -13,12 +13,14 @@ import {
 import { useCanvas, withAlpha, monoFont, type Palette } from "@/hooks/useCanvas";
 import { useMarketNow } from "@/hooks/useMarketNow";
 import { STUDY_AXIS_W, STUDY_TIME_H, drawEmpty, drawTimeAxis, drawValueAxis } from "@/lib/chartUtils";
-import { formatClock, formatCompact, formatPriceValue, priceDecimals, VENUE_LABEL } from "@/lib/format";
+import { formatClock, formatCompact, formatPriceValue, priceDecimals } from "@/lib/format";
 import { Icon } from "@/components/ui/Icons";
 import { Panel, Segmented, Stat } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import LiquidationHeatmapPanel from "./LiquidationHeatmapPanel";
 import { useUIStore, type LiquidationView } from "@/lib/store/uiStore";
+import { useLocale } from "@/hooks/useLocale";
+import { venueDisplayName } from "@/lib/i18n";
 
 // ─── Liquidations ────────────────────────────────────────────────
 // Forced closes per time bucket: long liquidations (forced sells) above
@@ -35,19 +37,20 @@ const BUCKET_COUNT = 60;
 
 export const usd = (value: number, digits = 1) => `$${formatCompact(value, digits)}`;
 
-const LIQUIDATION_VIEWS: readonly { value: LiquidationView; label: string; title: string }[] = [
-  { value: "timeline", label: "Timeline", title: "Realised forced closes per time bucket" },
-  { value: "heatmap", label: "Heatmap", title: "Estimated price levels where leveraged positions would be liquidated" },
-];
-
 export default function LiquidationsPanel() {
+  const { t } = useLocale();
   const view = useUIStore((s) => s.liquidationView);
   const setView = useUIStore((s) => s.setLiquidationView);
-  const toggle = <Segmented size="xs" value={view} onChange={setView} options={LIQUIDATION_VIEWS} ariaLabel="Liquidations view" />;
+  const options: { value: LiquidationView; label: string; title: string }[] = [
+    { value: "timeline", label: t("实时爆仓", "Timeline"), title: t("按时间分桶的真实强平爆仓量", "Realised forced closes per time bucket") },
+    { value: "heatmap", label: t("爆仓热力图", "Heatmap"), title: t("按价位估算的潜在强平爆仓集群热力图", "Estimated price levels where leveraged positions would be liquidated") },
+  ];
+  const toggle = <Segmented size="xs" value={view} onChange={setView} options={options} ariaLabel={t("强平视图", "Liquidations view")} />;
   return view === "heatmap" ? <LiquidationHeatmapPanel viewToggle={toggle} /> : <LiquidationsTimeline viewToggle={toggle} />;
 }
 
 function LiquidationsTimeline({ viewToggle }: { viewToggle: React.ReactNode }) {
+  const { locale, t } = useLocale();
   const liquidations = useSessionStore((s) => s.liquidations);
   const flowBars = useSessionStore((s) => s.flowBars);
   const selectedVenues = useSessionStore((s) => s.selectedVenues);
@@ -78,7 +81,7 @@ function LiquidationsTimeline({ viewToggle }: { viewToggle: React.ReactNode }) {
       const plotT = 8;
       const plotB = H - STUDY_TIME_H;
       if (!feedVenues.length) {
-        drawEmpty(ctx, W, H, "No public liquidation feed for the selected venue", p);
+        drawEmpty(ctx, W, H, t("所选交易所未开放公开强平爆仓流", "No public liquidation feed for the selected venue"), p);
         visibleRef.current = { buckets: [], slot: 0, plotR };
         return;
       }
@@ -134,14 +137,14 @@ function LiquidationsTimeline({ viewToggle }: { viewToggle: React.ReactNode }) {
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillStyle = withAlpha(p.sell, 0.9);
-      ctx.fillText("LONGS LIQUIDATED", 6, plotT + 6);
+      ctx.fillText(t("多头强平 (主动卖)", "LONGS LIQUIDATED"), 6, plotT + 6);
       ctx.fillStyle = withAlpha(p.buy, 0.9);
-      ctx.fillText("SHORTS LIQUIDATED", 6, plotB - 8);
+      ctx.fillText(t("空头强平 (主动买)", "SHORTS LIQUIDATED"), 6, plotB - 8);
 
       drawTimeAxis(ctx, buckets.map((b) => b.time), (i) => i * slot + slot / 2, plotB, W, p, bucketSec < 60);
       visibleRef.current = { buckets, slot, plotR };
     },
-    [buckets, prices, feedVenues.length, bucketSec]
+    [buckets, prices, feedVenues.length, bucketSec, t]
   );
 
   const { containerRef, canvasRef } = useCanvas(draw);
@@ -156,14 +159,12 @@ function LiquidationsTimeline({ viewToggle }: { viewToggle: React.ReactNode }) {
     if (!b) return hideTooltip();
     const price = prices[i];
     showTooltip(
-      `Liquidations ${formatClock(b.time)}`,
+      `${t("强平爆仓", "Liquidations")} ${formatClock(b.time)}`,
       [
-        `Longs: ${usd(b.longNotional, 2)} (${formatCompact(b.longQty, 3)})`,
-        `Shorts: ${usd(b.shortNotional, 2)} (${formatCompact(b.shortQty, 3)})`,
-        `Orders: ${b.count}`,
-        ...(price !== undefined ? [`Price: ${formatPriceValue(price, decimals)}`] : []),
-        "",
-        "What this means: Long liquidations are forced sells and push price down; short liquidations are forced buys. Clusters often mark exhaustion of a move.",
+        `${t("多单爆仓", "Longs")}: ${usd(b.longNotional, 2)} (${formatCompact(b.longQty, 3)})`,
+        `${t("空单爆仓", "Shorts")}: ${usd(b.shortNotional, 2)} (${formatCompact(b.shortQty, 3)})`,
+        `${t("强平笔数", "Orders")}: ${b.count}`,
+        ...(price !== undefined ? [`${t("同期价格", "Price")}: ${formatPriceValue(price, decimals)}`] : []),
       ].join("\n"),
       e
     );
@@ -177,11 +178,11 @@ function LiquidationsTimeline({ viewToggle }: { viewToggle: React.ReactNode }) {
 
   return (
     <Panel
-      title="Liquidations" icon={<Icon.Flame />}
+      title={t("强平爆仓", "Liquidations")} icon={<Icon.Flame />}
       subtitle={
         feedVenues.length
-          ? `forced closes · ${feedVenues.map((v) => VENUE_LABEL[v] ?? v).join(", ")}${missing.length ? ` (no feed: ${missing.map((v) => VENUE_LABEL[v] ?? v).join(", ")})` : ""}`
-          : "forced closes"
+          ? `${t("实时强平", "forced closes")} · ${feedVenues.map((v) => venueDisplayName(v, locale)).join(", ")}${missing.length ? ` (${t("无公开流", "no feed")}: ${missing.map((v) => venueDisplayName(v, locale)).join(", ")})` : ""}`
+          : t("实时强平", "forced closes")
       }
       value={
         <>
@@ -189,9 +190,9 @@ function LiquidationsTimeline({ viewToggle }: { viewToggle: React.ReactNode }) {
           {feedVenues.length > 0 && (
             <span
               className={`liq-state ${cascade ? "is-cascade" : latestActive ? "is-active" : ""}`}
-              title="Cascade: the latest bucket is at least 5× the median non-empty bucket"
+              title={t("级联清算：最新分桶强平额 ≥ 历史非空桶中位数的 5 倍", "Cascade: the latest bucket is at least 5× the median non-empty bucket")}
             >
-              {cascade ? "Cascade" : latestActive ? "Active" : "Quiet"}
+              {cascade ? t("级联清算", "Cascade") : latestActive ? t("活跃", "Active") : t("平稳", "Quiet")}
             </span>
           )}
         </>
@@ -199,17 +200,17 @@ function LiquidationsTimeline({ viewToggle }: { viewToggle: React.ReactNode }) {
       actions={
         <>
           {viewToggle}
-          <Segmented size="xs" value={bucketSec} onChange={setBucketSec} options={BUCKETS} ariaLabel="Bucket size" />
+          <Segmented size="xs" value={bucketSec} onChange={setBucketSec} options={BUCKETS} ariaLabel={t("分桶周期", "Bucket size")} />
         </>
       }
       footer={
         <div className="study-stats">
-          <Stat label="Longs 5m" value={usd(summary.longNotional)} tone="sell" />
-          <Stat label="Shorts 5m" value={usd(summary.shortNotional)} tone="buy" />
+          <Stat label={t("5m 多单爆仓", "Longs 5m")} value={usd(summary.longNotional)} tone="sell" />
+          <Stat label={t("5m 空单爆仓", "Shorts 5m")} value={usd(summary.shortNotional)} tone="buy" />
           <Stat
-            label="Largest 5m"
+            label={t("5m 最大单笔", "Largest 5m")}
             value={summary.largest ? usd(summary.largest.quoteVolume) : "—"}
-            sub={summary.largest ? `${summary.largest.side} · ${formatPriceValue(summary.largest.price, decimals)}` : undefined}
+            sub={summary.largest ? `${summary.largest.side === "long" ? t("多单", "long") : t("空单", "short")} · ${formatPriceValue(summary.largest.price, decimals)}` : undefined}
             tone={summary.largest ? (summary.largest.side === "long" ? "sell" : "buy") : "muted"}
           />
         </div>

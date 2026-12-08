@@ -21,6 +21,7 @@ import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import SpotPerpCvdPanel from "./SpotPerpCvdPanel";
 import { useUIStore, type CvdView } from "@/lib/store/uiStore";
 import type { FlowBar } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
 
 // ─── Cumulative Volume Delta ─────────────────────────────────────
 // Running sum of (aggressive buy − aggressive sell) volume since the
@@ -28,19 +29,20 @@ import type { FlowBar } from "@/lib/types/market";
 
 type Resolution = (typeof RESOLUTIONS)[number]["value"];
 
-const CVD_VIEWS: readonly { value: CvdView; label: string; title: string }[] = [
-  { value: "market", label: "Market", title: "CVD of the market you are viewing" },
-  { value: "spotPerp", label: "Spot/Perp", title: "Spot and perpetual CVD side by side, across all venues, in USD" },
-];
-
 export default function CVDPanel() {
+  const { t } = useLocale();
   const view = useUIStore((s) => s.cvdView);
   const setView = useUIStore((s) => s.setCvdView);
-  const toggle = <Segmented size="xs" value={view} onChange={setView} options={CVD_VIEWS} ariaLabel="CVD view" />;
+  const options: { value: CvdView; label: string; title: string }[] = [
+    { value: "market", label: t("当前市场", "Market"), title: t("当前所选市场的累计成交量差 (CVD)", "CVD of the market you are viewing") },
+    { value: "spotPerp", label: t("现货/永续", "Spot/Perp"), title: t("跨全网对比现货与永续 USD 维度 CVD 资金驱动", "Spot and perpetual CVD side by side, across all venues, in USD") },
+  ];
+  const toggle = <Segmented size="xs" value={view} onChange={setView} options={options} ariaLabel={t("CVD 视图", "CVD view")} />;
   return view === "spotPerp" ? <SpotPerpCvdPanel viewToggle={toggle} /> : <MarketCvdPanel viewToggle={toggle} />;
 }
 
 function MarketCvdPanel({ viewToggle }: { viewToggle: React.ReactNode }) {
+  const { t } = useLocale();
   const flowBars = useSessionStore((s) => s.flowBars);
   const liveBar = useSessionStore((s) => s.liveBar);
   const tickSize = useSessionStore((s) => s.tickSize);
@@ -63,7 +65,7 @@ function MarketCvdPanel({ viewToggle }: { viewToggle: React.ReactNode }) {
       const plotT = 8;
       const plotB = H - STUDY_TIME_H;
       if (bars.length < 2) {
-        drawEmpty(ctx, W, H, "Waiting for executed flow…", p);
+        drawEmpty(ctx, W, H, t("正在等待实时主动成交流…", "Waiting for executed flow…"), p);
         visibleRef.current = { points: [], slot: 0, plotR };
         return;
       }
@@ -134,7 +136,7 @@ function MarketCvdPanel({ viewToggle }: { viewToggle: React.ReactNode }) {
       }
       visibleRef.current = { points, slot, plotR };
     },
-    [bars, showPrice, crosshairTime, resolution, decimals]
+    [bars, showPrice, crosshairTime, resolution, decimals, t]
   );
 
   const { containerRef, canvasRef } = useCanvas(draw);
@@ -149,12 +151,15 @@ function MarketCvdPanel({ viewToggle }: { viewToggle: React.ReactNode }) {
     showTooltip(
       `CVD ${formatSigned(bar.cvd, 2)}`,
       [
-        `Time: ${formatClock(bar.time)}`,
-        `Price: ${formatPriceValue(bar.close, decimals)}`,
-        `Bar delta: ${formatSigned(bar.buyVolume - bar.sellVolume, 3)}`,
-        `Bar volume: ${formatCompact(bar.volume, 3)}`,
+        `${t("时间", "Time")}: ${formatClock(bar.time)}`,
+        `${t("价格", "Price")}: ${formatPriceValue(bar.close, decimals)}`,
+        `${t("当前柱 Delta", "Bar delta")}: ${formatSigned(bar.buyVolume - bar.sellVolume, 3)}`,
+        `${t("当前柱成交量", "Bar volume")}: ${formatCompact(bar.volume, 3)}`,
         "",
-        "What this means: Rising CVD with falling price (or the reverse) is a divergence: aggressive flow is not moving price, which often signals absorption.",
+        t(
+          "微观含义：价格下跌而 CVD 上行（或反之）代表背离，说明主动市价单被限价盘吸收。",
+          "What this means: Rising CVD with falling price (or the reverse) is a divergence: aggressive flow is not moving price, which often signals absorption."
+        ),
       ].join("\n"),
       e
     );
@@ -169,27 +174,27 @@ function MarketCvdPanel({ viewToggle }: { viewToggle: React.ReactNode }) {
 
   return (
     <Panel
-      title="Cumulative Delta" icon={<Icon.Delta />}
-      subtitle="aggressive buy − sell, session"
+      title={t("累计 Delta (CVD)", "Cumulative Delta")} icon={<Icon.Delta />}
+      subtitle={t("主动买 − 主动卖 · 当日累计", "aggressive buy − sell, session")}
       value={<span className={last && last.cvd >= 0 ? "tone-buy" : "tone-sell"}>{last ? formatSigned(last.cvd) : "—"}</span>}
       actions={
         <>
           {viewToggle}
           <button type="button" className={`ui-button chip ${showPrice ? "is-active" : ""}`} onClick={() => setShowPrice((v) => !v)}>
-            Price
+            {t("叠加价格", "Price")}
           </button>
-          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel="Bar size" />
+          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel={t("采样粒度", "Bar size")} />
         </>
       }
       footer={
         <div className="study-stats">
-          <Stat label="Δ 1 min" value={formatSigned(slope)} tone={slope >= 0 ? "buy" : "sell"} />
-          <Stat label="Price 1 min" value={formatSigned(priceMove, 2)} tone={priceMove >= 0 ? "buy" : "sell"} />
+          <Stat label={t("1分钟 Δ", "Δ 1 min")} value={formatSigned(slope)} tone={slope >= 0 ? "buy" : "sell"} />
+          <Stat label={t("1分钟价差", "Price 1 min")} value={formatSigned(priceMove, 2)} tone={priceMove >= 0 ? "buy" : "sell"} />
           <Stat
-            label="Flow vs price"
-            value={divergence ? "Divergent" : "Aligned"}
+            label={t("量价同步", "Flow vs price")}
+            value={divergence ? t("出现背离", "Divergent") : t("趋势一致", "Aligned")}
             tone={divergence ? "warn" : "muted"}
-            title="Compares the sign of the 1-minute CVD change with the 1-minute price change"
+            title={t("对比近 1 分钟 CVD 变化方向与价格变化方向", "Compares the sign of the 1-minute CVD change with the 1-minute price change")}
           />
         </div>
       }

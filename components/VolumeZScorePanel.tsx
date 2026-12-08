@@ -18,6 +18,7 @@ import { formatClock, formatCompact } from "@/lib/format";
 import { Icon } from "@/components/ui/Icons";
 import { Panel, Segmented, Stat } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
+import { useLocale } from "@/hooks/useLocale";
 
 // ─── Volume Z-Score ──────────────────────────────────────────────
 // How unusual is the volume traded in each time bucket compared with
@@ -52,6 +53,7 @@ function zColor(z: number, p: Palette): string {
 }
 
 export default function VolumeZScorePanel() {
+  const { t } = useLocale();
   const flowBars = useSessionStore((s) => s.flowBars);
   const liveBar = useSessionStore((s) => s.liveBar);
   const crosshairTime = useSessionStore((s) => s.crosshairTime);
@@ -75,7 +77,7 @@ export default function VolumeZScorePanel() {
       const plotB = H - STUDY_TIME_H;
       const scored = series.filter((point) => point.z !== null);
       if (scored.length < 2) {
-        drawEmpty(ctx, W, H, `Collecting ${window} × ${resolution}s bars of volume history…`, p);
+        drawEmpty(ctx, W, H, t(`正在累计 ${window} × ${resolution}s 成交量基线…`, `Collecting ${window} × ${resolution}s bars of volume history…`), p);
         visibleRef.current = { points: [], slot: 0, plotR };
         return;
       }
@@ -169,7 +171,7 @@ export default function VolumeZScorePanel() {
       }
       visibleRef.current = { points, slot, plotR };
     },
-    [series, view, crosshairTime, resolution, window]
+    [series, view, crosshairTime, resolution, window, t]
   );
 
   const { containerRef, canvasRef } = useCanvas(draw);
@@ -183,18 +185,25 @@ export default function VolumeZScorePanel() {
     const pt = points[index];
     if (!pt) return hideTooltip();
     const z = pt.z ?? 0;
-    const label = z >= 3 ? "Extreme participation" : z >= 2 ? "Volume spike" : z >= 1 ? "Above average" : z <= -1 ? "Quiet" : "Normal";
+    const label =
+      z >= 3
+        ? t("极端放量", "Extreme participation")
+        : z >= 2
+          ? t("显著量能激增", "Volume spike")
+          : z >= 1
+            ? t("高于均值", "Above average")
+            : z <= -1
+              ? t("清淡缩量", "Quiet")
+              : t("正常", "Normal");
     showTooltip(
-      `Volume z-score ${z >= 0 ? "+" : ""}${z.toFixed(2)}σ`,
+      `${t("成交量 Z-Score", "Volume z-score")} ${z >= 0 ? "+" : ""}${z.toFixed(2)}σ`,
       [
-        `Bar: ${formatClock(pt.time)} (${resolution}s)`,
-        `Volume: ${formatCompact(pt.volume, 3)}`,
-        `Buy / Sell: ${formatCompact(pt.buyVolume, 2)} / ${formatCompact(pt.sellVolume, 2)}`,
-        `Baseline mean: ${formatCompact(pt.mean ?? 0, 3)}`,
-        `Baseline σ: ${formatCompact(pt.std ?? 0, 3)}`,
-        `Reading: ${label}`,
-        "",
-        `What this means: Compares this bar's traded volume with the previous ${window} bars. It measures participation, not price volatility.`,
+        `${t("时间桶", "Bar")}: ${formatClock(pt.time)} (${resolution}s)`,
+        `${t("成交量", "Volume")}: ${formatCompact(pt.volume, 3)}`,
+        `${t("主动买 / 卖", "Buy / Sell")}: ${formatCompact(pt.buyVolume, 2)} / ${formatCompact(pt.sellVolume, 2)}`,
+        `${t("基线均值", "Baseline mean")}: ${formatCompact(pt.mean ?? 0, 3)}`,
+        `${t("基线标准差 σ", "Baseline σ")}: ${formatCompact(pt.std ?? 0, 3)}`,
+        `${t("判定", "Reading")}: ${label}`,
       ].join("\n"),
       e
     );
@@ -205,12 +214,12 @@ export default function VolumeZScorePanel() {
   const visible = series.slice(-200).filter((pt) => pt.z !== null);
   const spikes = visible.filter((pt) => (pt.z ?? 0) >= 2).length;
   const maxZ = visible.reduce((m, pt) => Math.max(m, pt.z ?? -Infinity), -Infinity);
-  const unit = marketType === "forex" ? "ticks" : "vol";
+  const unit = marketType === "forex" ? "ticks" : t("量", "vol");
 
   return (
     <Panel
-      title="Volume Z-Score" icon={<Icon.Bars />}
-      subtitle={`${marketType === "forex" ? "tick volume" : "volume"} vs prior ${window} × ${resolution === 60 ? "1m" : `${resolution}s`}`}
+      title={t("成交量 Z-Score", "Volume Z-Score")} icon={<Icon.Bars />}
+      subtitle={t(`相对前 ${window} 根 ${resolution === 60 ? "1m" : `${resolution}s`} 均值偏离`, `${marketType === "forex" ? "tick volume" : "volume"} vs prior ${window} × ${resolution === 60 ? "1m" : `${resolution}s`}`)}
       value={
         <span className={`tone-${zTone(lastZ)}`}>
           {lastZ === null ? "—" : `${lastZ >= 0 ? "+" : ""}${lastZ.toFixed(2)}σ`}
@@ -218,9 +227,9 @@ export default function VolumeZScorePanel() {
       }
       actions={
         <>
-          <Segmented size="xs" value={view} onChange={setView} options={[{ value: "z", label: "Z" }, { value: "volume", label: "Bars" }]} ariaLabel="View" />
-          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel="Bar size" />
-          <Segmented size="xs" value={window} onChange={setWindow} options={WINDOWS} ariaLabel="Lookback window" />
+          <Segmented size="xs" value={view} onChange={setView} options={[{ value: "z", label: "Z值" }, { value: "volume", label: t("量柱", "Bars") }]} ariaLabel={t("显示视图", "View")} />
+          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel={t("采样周期", "Bar size")} />
+          <Segmented size="xs" value={window} onChange={setWindow} options={WINDOWS} ariaLabel={t("回看窗口", "Lookback window")} />
         </>
       }
       footer={
@@ -228,7 +237,7 @@ export default function VolumeZScorePanel() {
           <Stat label={`μ ${unit}/bar`} value={formatCompact(last?.mean ?? 0, 2)} />
           <Stat label="σ" value={formatCompact(last?.std ?? 0, 2)} />
           <Stat label="≥2σ (200)" value={spikes} tone={spikes ? "warn" : undefined} />
-          <Stat label="Max z" value={Number.isFinite(maxZ) ? `${maxZ.toFixed(1)}σ` : "—"} tone={zTone(Number.isFinite(maxZ) ? maxZ : null)} />
+          <Stat label={t("峰值 Z", "Max z")} value={Number.isFinite(maxZ) ? `${maxZ.toFixed(1)}σ` : "—"} tone={zTone(Number.isFinite(maxZ) ? maxZ : null)} />
         </div>
       }
     >

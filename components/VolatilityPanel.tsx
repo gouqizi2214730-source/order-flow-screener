@@ -27,6 +27,7 @@ import { Icon } from "@/components/ui/Icons";
 import { Panel, Segmented, Stat } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import type { Timeframe } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
 
 // ─── Realized Volatility ─────────────────────────────────────────
 // Rolling close-to-close realized volatility from log returns of
@@ -45,14 +46,16 @@ const TIMEFRAME_SECONDS: Record<Timeframe, number> = {
   "1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400,
 };
 
-function regime(percentile: number): { label: string; tone: "muted" | "accent" | "warn" | "sell" } {
-  if (percentile >= 90) return { label: "Extreme", tone: "sell" };
-  if (percentile >= 70) return { label: "Elevated", tone: "warn" };
-  if (percentile >= 30) return { label: "Normal", tone: "accent" };
-  return { label: "Compressed", tone: "muted" };
+function regime(percentile: number, isZh: boolean): { label: string; tone: "muted" | "accent" | "warn" | "sell" } {
+  if (percentile >= 90) return { label: isZh ? "极端波动" : "Extreme", tone: "sell" };
+  if (percentile >= 70) return { label: isZh ? "波动升高" : "Elevated", tone: "warn" };
+  if (percentile >= 30) return { label: isZh ? "正常波动" : "Normal", tone: "accent" };
+  return { label: isZh ? "波动压缩" : "Compressed", tone: "muted" };
 }
 
 export default function VolatilityPanel() {
+  const { locale, t } = useLocale();
+  const isZh = locale === "zh-CN";
   const flowBars = useSessionStore((s) => s.flowBars);
   const liveBar = useSessionStore((s) => s.liveBar);
   const candles = useSessionStore((s) => s.candles);
@@ -74,7 +77,7 @@ export default function VolatilityPanel() {
   const values = useMemo(() => series.map((pt) => pt.value).filter((v): v is number => v !== null), [series]);
   const current = values[values.length - 1] ?? null;
   const pct = current === null ? 50 : percentileRank(values, current);
-  const reg = regime(pct);
+  const reg = regime(pct, isZh);
   const median = useMemo(() => {
     if (!values.length) return null;
     const sorted = [...values].sort((a, b) => a - b);
@@ -99,7 +102,7 @@ export default function VolatilityPanel() {
       const plotB = H - STUDY_TIME_H;
       const ready = series.filter((pt) => pt.value !== null);
       if (ready.length < 2) {
-        drawEmpty(ctx, W, H, `Collecting ${resolution}s returns for realized volatility…`, p);
+        drawEmpty(ctx, W, H, t(`正在采集 ${resolution}s 对数收益率计算波动率…`, `Collecting ${resolution}s returns for realized volatility…`), p);
         visibleRef.current = { points: [], slot: 0, plotR };
         return;
       }
@@ -166,7 +169,7 @@ export default function VolatilityPanel() {
       }
       visibleRef.current = { points, slot, plotR };
     },
-    [series, values, median, crosshairTime, resolution]
+    [series, values, median, crosshairTime, resolution, t]
   );
 
   const { containerRef, canvasRef } = useCanvas(draw);
@@ -178,16 +181,14 @@ export default function VolatilityPanel() {
     if (!points.length || x > plotR) return hideTooltip();
     const pt = points[Math.round(x / slot)];
     if (!pt || pt.value === null) return hideTooltip();
-    const r = regime(percentileRank(values, pt.value));
+    const r = regime(percentileRank(values, pt.value), isZh);
     showTooltip(
-      `Realized vol ${pt.value.toFixed(2)}%`,
+      `${t("已实现波动率 RV", "Realized vol")} ${pt.value.toFixed(2)}%`,
       [
-        `Time: ${formatClock(pt.time)}`,
-        `Window: ${window} × ${resolution === 60 ? "1m" : `${resolution}s`} returns`,
-        `Session percentile: ${percentileRank(values, pt.value).toFixed(0)}th`,
-        `Regime: ${r.label}`,
-        "",
-        "What this means: Annualized standard deviation of log returns over the window. It measures how much price is moving, independent of volume.",
+        `${t("时间", "Time")}: ${formatClock(pt.time)}`,
+        `${t("统计窗口", "Window")}: ${window} × ${resolution === 60 ? "1m" : `${resolution}s`}`,
+        `${t("会话分位", "Session percentile")}: P${percentileRank(values, pt.value).toFixed(0)}`,
+        `${t("状态", "Regime")}: ${r.label}`,
       ].join("\n"),
       e
     );
@@ -195,33 +196,33 @@ export default function VolatilityPanel() {
 
   return (
     <Panel
-      title="Realized Volatility" icon={<Icon.Pulse />}
-      subtitle={`annualized · ${window} × ${resolution === 60 ? "1m" : `${resolution}s`} log returns`}
+      title={t("已实现波动率 (RV)", "Realized Volatility")} icon={<Icon.Pulse />}
+      subtitle={t(`年化 · ${window} × ${resolution === 60 ? "1m" : `${resolution}s`} 对数收益率`, `annualized · ${window} × ${resolution === 60 ? "1m" : `${resolution}s`} log returns`)}
       value={<span className={`tone-${reg.tone}`}>{current === null ? "—" : `${current.toFixed(1)}%`}</span>}
       actions={
         <>
-          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel="Return interval" />
-          <Segmented size="xs" value={window} onChange={setWindow} options={WINDOWS} ariaLabel="Lookback window" />
+          <Segmented size="xs" value={resolution} onChange={setResolution} options={RESOLUTIONS} ariaLabel={t("收益率步长", "Return interval")} />
+          <Segmented size="xs" value={window} onChange={setWindow} options={WINDOWS} ariaLabel={t("回看窗口", "Lookback window")} />
         </>
       }
       footer={
         <div className="study-stats">
-          <Stat label="Regime" value={reg.label} sub={current === null ? undefined : `p${pct.toFixed(0)}`} tone={reg.tone} />
+          <Stat label={t("波动状态", "Regime")} value={reg.label} sub={current === null ? undefined : `p${pct.toFixed(0)}`} tone={reg.tone} />
           <Stat
             label={`ATR 14 · ${timeframe}`}
             value={atr === null ? "—" : formatPriceValue(atr, decimals)}
             sub={atr && lastPrice ? `${((atr / lastPrice) * 100).toFixed(2)}%` : undefined}
           />
           <Stat
-            label="Range / ATR"
+            label={t("振幅 / ATR", "Range / ATR")}
             value={expansion === null ? "—" : `${expansion.toFixed(2)}×`}
             tone={expansion !== null && expansion >= 1.5 ? "warn" : undefined}
-            title="Live candle range relative to ATR — above 1× means the candle is already wider than average"
+            title={t("当前 K 线振幅相对 ATR(14) 的扩张倍数", "Live candle range relative to ATR")}
           />
           <Stat
             label="Parkinson"
             value={parkinson === null ? "—" : `${parkinson.toFixed(1)}%`}
-            title={`High-low volatility estimator over the last ${Math.min(30, completed.length)} ${timeframe} candles, annualized`}
+            title={t(`基于近 ${Math.min(30, completed.length)} 根 ${timeframe} K 线高低价的年化波动率估计`, `High-low volatility estimator over the last ${Math.min(30, completed.length)} ${timeframe} candles, annualized`)}
           />
         </div>
       }

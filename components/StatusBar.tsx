@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import { useSessionStore } from "@/lib/session/SessionContext";
-import { formatDuration, VENUE_LABEL } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
+import { useLocale } from "@/hooks/useLocale";
+import { translateConnectionStatus, venueDisplayName } from "@/lib/i18n";
 
 // ─── Status bar ──────────────────────────────────────────────────
 // Feed health per venue, data lag, session age and a UTC clock.
@@ -19,6 +21,7 @@ function useNow(intervalMs = 1000) {
 }
 
 export default function StatusBar() {
+  const { locale, t } = useLocale();
   const connections = useSessionStore((s) => s.connections);
   const selectedVenues = useSessionStore((s) => s.selectedVenues);
   const marketType = useSessionStore((s) => s.marketType);
@@ -36,34 +39,53 @@ export default function StatusBar() {
     <footer className="statusbar">
       <div className="statusbar-feeds">
         {replay && (
-          <span className="feed" title="The live feed is disconnected while a recording plays back">
+          <span
+            className="feed"
+            title={t("回放录制数据时实时行情流处于暂停状态", "The live feed is disconnected while a recording plays back")}
+          >
             <span className="status-dot stale" />
-            Replaying recorded data · live feed paused
+            {t("正在回放录制数据 · 实时流已暂停", "Replaying recorded data · live feed paused")}
           </span>
         )}
-        {!replay && venues.map((venue) => {
-          const conn = connections[venue];
-          const status = conn?.status ?? "connecting";
-          return (
-            <span
-              key={venue}
-              className="feed"
-              title={`${VENUE_LABEL[venue] ?? venue}: ${status}${conn?.error ? ` — ${conn.error}` : ""}${conn?.reconnectAttempts ? ` · ${conn.reconnectAttempts} reconnects` : ""}`}
-            >
-              <span className={`status-dot ${status}`} />
-              {VENUE_LABEL[venue] ?? venue}
-              <em>{conn?.stateFlag ?? status}</em>
-            </span>
-          );
-        })}
-        {!replay && venues.length > 1 && <strong>{live}/{venues.length} live</strong>}
+        {!replay &&
+          venues.map((venue) => {
+            const conn = connections[venue];
+            const status = conn?.status ?? "connecting";
+            const vName = venueDisplayName(venue, locale);
+            const statusText = conn?.stateFlag ?? translateConnectionStatus(status, locale);
+            return (
+              <span
+                key={venue}
+                className="feed"
+                title={`${vName}: ${statusText}${conn?.error ? ` — ${conn.error}` : ""}${conn?.reconnectAttempts ? ` · ${t("重连", "reconnects")} ${conn.reconnectAttempts}` : ""}`}
+              >
+                <span className={`status-dot ${status}`} />
+                {vName}
+                <em>{statusText}</em>
+              </span>
+            );
+          })}
+        {!replay && venues.length > 1 && (
+          <strong>
+            {live}/{venues.length} {t("在线", "live")}
+          </strong>
+        )}
       </div>
       <div className="statusbar-meta">
-        <span title="Exchange timestamp to local receive time for the latest print (includes clock skew)">
-          Feed lag <b className={lagTone}>{lag === null ? "—" : `${lag.toFixed(0)} ms`}</b>
+        <span
+          title={t(
+            "最新成交从交易所时间戳到本机接收的延迟（含时钟偏差）",
+            "Exchange timestamp to local receive time for the latest print (includes clock skew)"
+          )}
+        >
+          {t("行情延迟", "Feed lag")} <b className={lagTone}>{lag === null ? "—" : `${lag.toFixed(0)} ms`}</b>
         </span>
-        <span>Session <b>{session && now ? formatDuration(now - session.startTime) : "—"}</b></span>
-        <span>Candles <b>{candles + (session ? 1 : 0)}</b></span>
+        <span>
+          {t("会话时长", "Session")} <b>{session && now ? formatDuration(now - session.startTime) : "—"}</b>
+        </span>
+        <span>
+          {t("K 线数", "Candles")} <b>{candles + (session ? 1 : 0)}</b>
+        </span>
         <span className="statusbar-clock">
           {now ? new Date(now).toISOString().slice(11, 19) : "--:--:--"} <small>UTC</small>
         </span>

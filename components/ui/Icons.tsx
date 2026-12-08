@@ -35,6 +35,12 @@ import {
   Scale,
   Search,
   SlidersHorizontal,
+  Sparkles,
+  Server,
+  Globe,
+  RefreshCw,
+  Send,
+  Rocket,
   type LucideProps,
 } from "lucide-react";
 
@@ -75,4 +81,10 @@ export const Icon = {
   Sliders: () => <SlidersHorizontal {...base} />,
   Search: () => <Search {...base} size={14} />,
   Chevron: () => <ChevronDown {...base} size={14} />,
+  Sparkles: () => <Sparkles {...base} size={14} />,
+  Server: () => <Server {...base} size={14} />,
+  Globe: () => <Globe {...base} size={14} />,
+  Refresh: () => <RefreshCw {...base} size={14} />,
+  Send: () => <Send {...base} size={14} />,
+  Rocket: () => <Rocket {...base} size={14} />,
 };

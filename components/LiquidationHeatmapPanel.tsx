@@ -21,6 +21,7 @@ import { Icon } from "@/components/ui/Icons";
 import { Panel, Segmented, Stat } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import { displaySymbol } from "@/lib/config/stocks";
+import { useLocale } from "@/hooks/useLocale";
 
 // ─── Liquidation heatmap ─────────────────────────────────────────
 // Estimated price levels where leveraged positions would be force-closed,
@@ -35,6 +36,7 @@ const usd = (value: number, digits = 1) => `$${formatCompact(value, digits)}`;
 const pct = (from: number, to: number) => `${to >= from ? "+" : "−"}${(Math.abs(to / from - 1) * 100).toFixed(2)}%`;
 
 export default function LiquidationHeatmapPanel({ viewToggle }: { viewToggle: ReactNode }) {
+  const { t } = useLocale();
   const symbol = useSessionStore((s) => s.symbol);
   const marketType = useSessionStore((s) => s.marketType);
   const flowBars = useSessionStore((s) => s.flowBars);
@@ -79,11 +81,11 @@ export default function LiquidationHeatmapPanel({ viewToggle }: { viewToggle: Re
   const clusters = useMemo(() => (map ? summarizeClusters(map, lastPrice) : null), [map, lastPrice]);
 
   const emptyText =
-    !enabled ? "Liquidation heatmap is for crypto and metal perpetuals"
-    : history.status === "unsupported" ? `No Binance perpetual for ${displaySymbol(symbol)}, which the model needs`
-    : history.status === "error" ? `Couldn't load open interest history${history.error ? ` (${history.error})` : ""}`
-    : history.status === "loading" || history.status === "idle" ? "Loading open interest history…"
-    : "Not enough open interest history yet";
+    !enabled ? t("爆仓热力图仅适用于加密货币与贵金属永续", "Liquidation heatmap is for crypto and metal perpetuals")
+    : history.status === "unsupported" ? t(`币安暂无 ${displaySymbol(symbol)} 永续合约持仓历史`, `No Binance perpetual for ${displaySymbol(symbol)}, which the model needs`)
+    : history.status === "error" ? `${t("无法加载历史持仓数据", "Couldn't load open interest history")}${history.error ? ` (${history.error})` : ""}`
+    : history.status === "loading" || history.status === "idle" ? t("正在加载历史持仓与多空数据…", "Loading open interest history…")
+    : t("暂无足够历史持仓数据", "Not enough open interest history yet");
 
   const draw = useCallback(
     (ctx: CanvasRenderingContext2D, W: number, H: number, p: Palette) => {
@@ -201,13 +203,11 @@ export default function LiquidationHeatmapPanel({ viewToggle }: { viewToggle: Re
     }
     const close = shown.closes[col];
     showTooltip(
-      `≈ ${formatPriceValue(priceOfBin(bin, range, shown.bins), decimals)} · ${x > heatR ? "now" : formatClock(shown.times[col])}`,
+      `≈ ${formatPriceValue(priceOfBin(bin, range, shown.bins), decimals)} · ${x > heatR ? t("当前", "now") : formatClock(shown.times[col])}`,
       [
-        `Long liquidations waiting: ${usd(lv, 2)}`,
-        `Short liquidations waiting: ${usd(sv, 2)}`,
-        `Distance from price: ${pct(close, price)}`,
-        "",
-        `What this means: Estimated from Binance open interest changes and taker flow, spread over ${LEVERAGE_TIERS.map((t) => `${t.leverage}×`).join(" / ")} leverage. Price tends to be pulled toward large clusters, and running through one triggers forced orders: long clusters below price become sells, short clusters above become buys.`,
+        `${t("待触发多单强平", "Long liquidations waiting")}: ${usd(lv, 2)}`,
+        `${t("待触发空单强平", "Short liquidations waiting")}: ${usd(sv, 2)}`,
+        `${t("距当时价格", "Distance from price")}: ${pct(close, price)}`,
       ].join("\n"),
       e
     );
@@ -218,37 +218,37 @@ export default function LiquidationHeatmapPanel({ viewToggle }: { viewToggle: Re
 
   return (
     <Panel
-      title="Liquidation Heatmap" icon={<Icon.Flame />}
-      subtitle={`estimated · Binance OI × ${LEVERAGE_TIERS[0].leverage}–${LEVERAGE_TIERS[LEVERAGE_TIERS.length - 1].leverage}× leverage`}
+      title={t("预估爆仓热力图", "Liquidation Heatmap")} icon={<Icon.Flame />}
+      subtitle={t(`基于币安 OI × ${LEVERAGE_TIERS[0].leverage}–${LEVERAGE_TIERS[LEVERAGE_TIERS.length - 1].leverage}× 杠杆分布推算`, `estimated · Binance OI × ${LEVERAGE_TIERS[0].leverage}–${LEVERAGE_TIERS[LEVERAGE_TIERS.length - 1].leverage}× leverage`)}
       value={<span className="tone-warn">{total ? usd(total) : "—"}</span>}
       actions={
         <>
           {viewToggle}
-          <Segmented size="xs" value={windowKey} onChange={setWindowKey} options={LIQUIDATION_WINDOWS} ariaLabel="Lookback" />
+          <Segmented size="xs" value={windowKey} onChange={setWindowKey} options={LIQUIDATION_WINDOWS} ariaLabel={t("回看窗口", "Lookback")} />
         </>
       }
       footer={
         <div className="study-stats">
           <Stat
-            label="Shorts above"
+            label={t("上方空单集群", "Shorts above")}
             value={clusters?.above ? usd(clusters.above.notional) : "—"}
             sub={clusters?.above ? `${formatPriceValue(clusters.above.price, decimals)} · ${pct(lastPrice, clusters.above.price)}` : undefined}
             tone="buy"
-            title="Largest short-liquidation cluster above price: forced buys if price rises into it"
+            title={t("上方最大待清算空头集群：价格冲高触发时产生强制买单", "Largest short-liquidation cluster above price")}
           />
           <Stat
-            label="Longs below"
+            label={t("下方多单集群", "Longs below")}
             value={clusters?.below ? usd(clusters.below.notional) : "—"}
             sub={clusters?.below ? `${formatPriceValue(clusters.below.price, decimals)} · ${pct(lastPrice, clusters.below.price)}` : undefined}
             tone="sell"
-            title="Largest long-liquidation cluster below price: forced sells if price falls into it"
+            title={t("下方最大待清算多头集群：价格跌破触发时产生强制卖单", "Largest long-liquidation cluster below price")}
           />
           <Stat
-            label="At risk"
-            value={bias === null ? "—" : bias > 0.55 ? "Shorts" : bias < 0.45 ? "Longs" : "Balanced"}
-            sub={bias === null ? undefined : `${Math.round(bias * 100)}% short / ${Math.round((1 - bias) * 100)}% long`}
+            label={t("风险偏向", "At risk")}
+            value={bias === null ? "—" : bias > 0.55 ? t("空头偏危", "Shorts") : bias < 0.45 ? t("多头偏危", "Longs") : t("均衡", "Balanced")}
+            sub={bias === null ? undefined : `${Math.round(bias * 100)}% ${t("空", "short")} / ${Math.round((1 - bias) * 100)}% ${t("多", "long")}`}
             tone={bias === null ? "muted" : bias > 0.55 ? "buy" : bias < 0.45 ? "sell" : "muted"}
-            title="Share of all estimated waiting liquidations in view that belong to shorts vs longs"
+            title={t("视野内待触发强平集群中空单与多单的相对占比", "Share of estimated waiting liquidations belonging to shorts vs longs")}
           />
         </div>
       }

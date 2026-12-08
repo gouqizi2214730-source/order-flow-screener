@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icons";
+import { useLocale } from "@/hooks/useLocale";
 
 export interface PickerOption<T extends string> {
   value: T;
@@ -50,6 +51,7 @@ export function Picker<T extends string>({
   renderValue?: (option: PickerOption<T> | undefined) => ReactNode;
   width?: number;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -127,15 +129,15 @@ export function Picker<T extends string>({
                 // Focus on open so the first keystroke lands in the search.
                 autoFocus
                 value={query}
-                placeholder="Search"
+                placeholder={t("搜索品种或关键词…", "Search")}
                 onChange={(e) => { setQuery(e.target.value); setActive(0); }}
-                aria-label={`Search ${ariaLabel.toLowerCase()}`}
+                aria-label={`${t("搜索", "Search")} ${ariaLabel}`}
               />
               <kbd>esc</kbd>
             </label>
           )}
           <div className="picker-list" role="listbox" ref={list} aria-label={ariaLabel}>
-            {filtered.length === 0 && <div className="picker-empty">No matches</div>}
+            {filtered.length === 0 && <div className="picker-empty">{t("无匹配结果", "No matches")}</div>}
             {filtered.map((option, index) => (
               <Fragment key={option.value}>
               {option.group && option.group !== filtered[index - 1]?.group && (

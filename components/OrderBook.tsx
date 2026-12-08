@@ -7,6 +7,8 @@ import { Icon } from "@/components/ui/Icons";
 import { Panel, Segmented } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import type { OrderBookLevel } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
+import { venueDisplayName } from "@/lib/i18n";
 
 // ─── Order Book Ladder ───────────────────────────────────────────
 // Price ladder with per-level size bars, cumulative depth shading,
@@ -38,6 +40,7 @@ function groupLevels(levels: OrderBookLevel[], step: number, side: "bid" | "ask"
 }
 
 export default function OrderBookPanel() {
+  const { locale, t } = useLocale();
   const orderBook = useSessionStore((s) => s.orderBook);
   const aggregatedBook = useSessionStore((s) => s.aggregatedBook);
   const mode = useSessionStore((s) => s.orderBookMode);
@@ -82,16 +85,16 @@ export default function OrderBookPanel() {
 
   const groupOptions = GROUPS.map((g) => ({
     value: g,
-    label: g === 0 ? "Raw" : formatPriceValue(tickSize * g, priceDecimals(tickSize * g)),
-    title: g === 0 ? "Exchange price levels" : `Group levels into ${tickSize * g} buckets`,
+    label: g === 0 ? t("原始", "Raw") : formatPriceValue(tickSize * g, priceDecimals(tickSize * g)),
+    title: g === 0 ? t("交易所原始报价档位", "Exchange price levels") : t(`按 ${tickSize * g} 步长聚合档位`, `Group levels into ${tickSize * g} buckets`),
   }));
 
-  const sourceLabel = book && "venue" in book ? VENUE_LABEL[book.venue] ?? book.venue : "Consolidated";
+  const sourceLabel = book && "venue" in book ? venueDisplayName(book.venue, locale) : t("多所聚合", "Consolidated");
 
   return (
     <Panel
-      title="Order Book" icon={<Icon.Book />}
-      subtitle={marketType === "forex" ? "quote proxy" : sourceLabel}
+      title={t("订单簿深度", "Order Book")} icon={<Icon.Book />}
+      subtitle={marketType === "forex" ? t("报价代理", "quote proxy") : sourceLabel}
       className="orderbook-panel"
       actions={
         <>
@@ -101,18 +104,18 @@ export default function OrderBookPanel() {
               value={mode === "single" ? "single" : "aggregated"}
               onChange={(value) => setMode(value)}
               options={[
-                { value: "aggregated", label: "Consolidated" },
-                { value: "single", label: VENUE_LABEL[selectedVenues[0]]?.split(" ")[0] ?? "Primary" },
+                { value: "aggregated", label: t("聚合", "Consolidated") },
+                { value: "single", label: VENUE_LABEL[selectedVenues[0]]?.split(" ")[0] ?? t("主所", "Primary") },
               ]}
-              ariaLabel="Book source"
+              ariaLabel={t("订单簿来源", "Book source")}
             />
           )}
-          <Segmented size="xs" value={group} onChange={setGroup} options={groupOptions} ariaLabel="Price grouping" />
+          <Segmented size="xs" value={group} onChange={setGroup} options={groupOptions} ariaLabel={t("价位合并步长", "Price grouping")} />
         </>
       }
       footer={
         view && (
-          <div className="book-imbalance" title="Resting size within the displayed levels">
+          <div className="book-imbalance" title={t("可见档位内的被动挂单总量对比", "Resting size within the displayed levels")}>
             <span className="tone-buy">{formatCompact(view.bidTotal)}</span>
             <div className="imbalance-track">
               <div
@@ -129,13 +132,13 @@ export default function OrderBookPanel() {
       }
     >
       {!view ? (
-        <div className="empty-state">Waiting for order book…</div>
+        <div className="empty-state">{t("正在等待实时订单簿推送…", "Waiting for order book…")}</div>
       ) : (
         <div className="ladder">
           <div className="ladder-head">
-            <span>Price</span>
-            <span>Size</span>
-            <span>Total</span>
+            <span>{t("价格", "Price")}</span>
+            <span>{t("数量", "Size")}</span>
+            <span>{t("累计", "Total")}</span>
           </div>
           <div className="ladder-side ladder-asks">
             {[...view.asks].reverse().map((row) => (
@@ -145,16 +148,16 @@ export default function OrderBookPanel() {
           <div className="ladder-spread">
             <strong>{formatPriceValue(view.mid, decimals)}</strong>
             {view.spread < 0 ? (
-              <span className="tone-warn" title="Consolidated best bid is above the best ask on another venue — an arbitrage gap between exchanges, not a tradeable spread on one book">
-                Crossed {formatPriceValue(-view.spread, rawDecimals)}
+              <span className="tone-warn" title={t("聚合买一高于另一交易所卖一，代表跨所套利价差", "Consolidated best bid is above the best ask on another venue")}>
+                {t("跨所倒挂", "Crossed")} {formatPriceValue(-view.spread, rawDecimals)}
               </span>
             ) : (
-              <span title="Bid-ask spread">
-                Spread {formatPriceValue(view.spread, rawDecimals)}
+              <span title={t("买卖盘口价差", "Bid-ask spread")}>
+                {t("价差", "Spread")} {formatPriceValue(view.spread, rawDecimals)}
                 {view.mid ? ` · ${((view.spread / view.mid) * 10_000).toFixed(2)} bp` : ""}
               </span>
             )}
-            <span title="Microprice: top-of-book size-weighted mid">μ {formatPriceValue(view.micro, Math.max(rawDecimals, decimals) + 1)}</span>
+            <span title={t("微价格 Microprice：按买一/卖一挂单量加权的中间价", "Microprice: top-of-book size-weighted mid")}>μ {formatPriceValue(view.micro, Math.max(rawDecimals, decimals) + 1)}</span>
           </div>
           <div className="ladder-side ladder-bids">
             {view.bids.map((row) => (
@@ -178,19 +181,22 @@ function LadderRow({
   view: { median: number; wallSize: number; maxSize: number; maxCum: number };
   decimals: number;
 }) {
+  const { t } = useLocale();
   const wall = view.median > 0 && row.size >= view.wallSize;
   return (
     <div
       className={`ladder-row ${side} ${wall ? "is-wall" : ""}`}
       onMouseMove={(e) =>
         showTooltip(
-          `${side === "bid" ? "Bid" : "Ask"} ${formatPriceValue(row.price, decimals)}`,
+          `${side === "bid" ? t("买盘挂单 Bid", "Bid") : t("卖盘挂单 Ask", "Ask")} ${formatPriceValue(row.price, decimals)}`,
           [
-            `Size: ${formatCompact(row.size, 3)}`,
-            `Cumulative: ${formatCompact(row.cum, 3)}`,
-            `vs median level: ${view.median ? (row.size / view.median).toFixed(1) : "—"}×`,
+            `${t("挂单量", "Size")}: ${formatCompact(row.size, 3)}`,
+            `${t("累计深度", "Cumulative")}: ${formatCompact(row.cum, 3)}`,
+            `${t("相对中位数", "vs median level")}: ${view.median ? (row.size / view.median).toFixed(1) : "—"}×`,
             "",
-            `What this means: Resting limit ${side === "bid" ? "buy" : "sell"} orders. ${wall ? "This level is a liquidity wall (≥4× the median level size)." : "Cumulative size is the liquidity that must be consumed to move price through this level."}`,
+            wall
+              ? t("微观含义：该价位挂单量 ≥4× 中位数，形成显著流动性大单墙。", "Liquidity wall (≥4× median level size).")
+              : t("微观含义：价格突破该价位所需消耗的被动限价挂单累计总量。", "Cumulative resting limit liquidity that must be consumed to move through this level."),
           ].join("\n"),
           e
         )

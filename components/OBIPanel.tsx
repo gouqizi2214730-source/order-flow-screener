@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icons";
 import { Panel } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import type { OBISnapshot } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
 
 // ─── Order Book Imbalance ────────────────────────────────────────
 // OBI = (bid − ask) / (bid + ask) within a common depth band.
@@ -22,6 +23,7 @@ function obiTone(value: number): "buy" | "sell" | "muted" {
 }
 
 export default function OBIPanel() {
+  const { t } = useLocale();
   const history = useSessionStore((s) => s.obiHistory);
   const current = useSessionStore((s) => s.currentOBI);
   const marketType = useSessionStore((s) => s.marketType);
@@ -88,8 +90,8 @@ export default function OBIPanel() {
 
   return (
     <Panel
-      title="Book Imbalance" icon={<Icon.Gauge />}
-      subtitle={marketType === "forex" ? "quote-flow proxy" : "OBI · common depth band"}
+      title={t("买卖失衡度 OBI", "Book Imbalance")} icon={<Icon.Gauge />}
+      subtitle={marketType === "forex" ? t("报价流代理", "quote-flow proxy") : t("共通深度带 OBI", "OBI · common depth band")}
       value={<span className={`tone-${tone}`}>{current >= 0 ? "+" : ""}{current.toFixed(2)}</span>}
       className="obi-panel"
     >
@@ -97,13 +99,13 @@ export default function OBIPanel() {
         <div className="obi-track">
           <span className="obi-mid" />
           <span className={`obi-marker tone-bg-${tone}`} style={{ left: `${bidShare * 100}%` }} />
-          <span className="obi-ema" style={{ left: `${((smooth + 1) / 2) * 100}%` }} title="Smoothed (EMA)" />
+          <span className="obi-ema" style={{ left: `${((smooth + 1) / 2) * 100}%` }} title={t("EMA 平滑值", "Smoothed (EMA)")} />
         </div>
         <div className="obi-legend">
-          <span className="tone-sell">Ask heavy</span>
+          <span className="tone-sell">{t("卖盘偏重", "Ask heavy")}</span>
           <span>EMA {smooth >= 0 ? "+" : ""}{smooth.toFixed(2)}</span>
           {last && <span>{formatCompact(last.bidVolume)} / {formatCompact(last.askVolume)}</span>}
-          <span className="tone-buy">Bid heavy</span>
+          <span className="tone-buy">{t("买盘偏重", "Bid heavy")}</span>
         </div>
       </div>
       <div
@@ -117,11 +119,14 @@ export default function OBIPanel() {
           showTooltip(
             `OBI ${snap.value >= 0 ? "+" : ""}${snap.value.toFixed(3)}`,
             [
-              `Time: ${formatClock(snap.timestamp)}`,
-              `Bid depth: ${formatCompact(snap.bidVolume, 2)}`,
-              `Ask depth: ${formatCompact(snap.askVolume, 2)}`,
+              `${t("时间", "Time")}: ${formatClock(snap.timestamp)}`,
+              `${t("买盘深度", "Bid depth")}: ${formatCompact(snap.bidVolume, 2)}`,
+              `${t("卖盘深度", "Ask depth")}: ${formatCompact(snap.askVolume, 2)}`,
               "",
-              "What this means: +1 means all resting size in the band is on the bid, −1 means all on the ask. The white line is a smoothed reading.",
+              t(
+                "微观含义：+1 表示区间内全为买盘挂单，-1 表示全为卖盘挂单，白线为 EMA 平滑趋势。",
+                "What this means: +1 means all resting size in the band is on the bid, −1 means all on the ask. The white line is a smoothed reading."
+              ),
             ].join("\n"),
             e
           );

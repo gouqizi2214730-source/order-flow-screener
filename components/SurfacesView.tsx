@@ -41,6 +41,8 @@ import { Info } from "lucide-react";
 import { Icon } from "@/components/ui/Icons";
 import { Button, Panel, Segmented, Stat } from "@/components/ui/Primitives";
 import type { Venue } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
+import { SURFACE_TEXT, venueDisplayName } from "@/lib/i18n";
 
 // ─── 3D Surfaces ─────────────────────────────────────────────────
 // A full-window view with four time × Y × Z surfaces that build in real
@@ -134,12 +136,14 @@ function surfaceAvailability(kind: SurfaceKind, marketType: string): string | nu
 }
 
 export default function SurfacesView() {
+  const { locale, t } = useLocale();
   const session = useMarketSession();
   const engine = session.manager.surfaces;
   const storedKind = useUIStore((s) => s.surface);
   const setSurface = useUIStore((s) => s.setSurface);
   const kind: SurfaceKind = SURFACES.some((s) => s.kind === storedKind) ? storedKind : "liquidity";
   const meta = SURFACES.find((s) => s.kind === kind)!;
+  const metaText = SURFACE_TEXT[locale][kind];
 
   const marketType = useSessionStore((s) => s.marketType);
   const symbol = useSessionStore((s) => s.symbol);
@@ -244,39 +248,46 @@ export default function SurfacesView() {
           options={[{ value: 1, label: "±1%" }, { value: 2, label: "±2%" }, { value: 5, label: "±5%" }, { value: 10, label: "±10%" }]} />
       )}
       {kind === "funding" && (
-        <Segmented size="xs" value={fundingMetric} onChange={setFundingMetric} ariaLabel="Funding metric"
-          options={[{ value: "apr", label: "Funding APR", title: "Funding rate, annualized" }, { value: "premium", label: "Premium", title: "(mark − index) / index, bps" }]} />
+        <Segmented size="xs" value={fundingMetric} onChange={setFundingMetric} ariaLabel={t("资金费率指标", "Funding metric")}
+          options={[{ value: "apr", label: t("年化费率", "Funding APR"), title: t("资金费率折算年化", "Funding rate, annualized") }, { value: "premium", label: t("期现溢价", "Premium"), title: t("(标记价 − 指数价) / 指数价 (bps)", "(mark − index) / index, bps") }]} />
       )}
       {kind === "flow" && (
         <>
-          <Segmented size="xs" value={effectiveFlowMetric} onChange={setFlowMetric} ariaLabel="Profile metric"
+          <Segmented size="xs" value={effectiveFlowMetric} onChange={setFlowMetric} ariaLabel={t("分布指标", "Profile metric")}
             options={[
-              { value: "doi", label: "Δ OI", disabled: marketType !== "perpetual", title: marketType !== "perpetual" ? "Open interest needs a perpetual market" : "Net change in open interest" },
-              { value: "volume", label: "Volume" },
+              { value: "doi", label: "Δ OI", disabled: marketType !== "perpetual", title: marketType !== "perpetual" ? t("持仓变化仅适用于永续合约", "Open interest needs a perpetual market") : t("净持仓量变动", "Net change in open interest") },
+              { value: "volume", label: t("成交量", "Volume") },
               { value: "delta", label: "Delta" },
             ]} />
-          <Segmented size="xs" value={cumulative ? "cum" : "slice"} onChange={(v) => setCumulative(v === "cum")} ariaLabel="Accumulation"
-            options={[{ value: "cum", label: "Cumulative" }, { value: "slice", label: "Per slice" }]} />
+          <Segmented size="xs" value={cumulative ? "cum" : "slice"} onChange={(v) => setCumulative(v === "cum")} ariaLabel={t("累计方式", "Accumulation")}
+            options={[{ value: "cum", label: t("累计曲面", "Cumulative") }, { value: "slice", label: t("单切片", "Per slice") }]} />
         </>
       )}
-      <Segmented size="xs" value={scale} onChange={setScale} ariaLabel="Height scale"
-        options={[{ value: "linear", label: "Lin", title: "Linear height" }, { value: "sqrt", label: "√", title: "Square-root height: lifts small features" }]} />
-      <Segmented size="xs" accent value={windowMs} onChange={setWindowMs} options={WINDOWS} ariaLabel="Time window" />
+      <Segmented size="xs" value={scale} onChange={setScale} ariaLabel={t("高度缩放", "Height scale")}
+        options={[{ value: "linear", label: t("线性", "Lin"), title: t("线性高度", "Linear height") }, { value: "sqrt", label: "√", title: t("平方根缩放，凸显细微隆起", "Square-root height: lifts small features") }]} />
+      <Segmented size="xs" accent value={windowMs} onChange={setWindowMs} options={WINDOWS} ariaLabel={t("时间窗口", "Time window")} />
     </>
   );
 
+  const unavailableText = unavailable
+    ? marketType === "forex"
+      ? t("外汇源仅推送报价流，不含订单簿深度、持仓与资金费率，请切换加密货币或美股永续。", unavailable)
+      : t("此 3D 曲面需要永续合约的持仓量与资金费率数据。", unavailable)
+    : null;
+
   return (
     <div className="surfaces-view">
-      <nav className="surfaces-rail" aria-label="3D surfaces">
+      <nav className="surfaces-rail" aria-label={t("3D 立体曲面导航", "3D surfaces")}>
         <div className="surfaces-rail-head">
           <span className="panel-icon"><Icon.Box /></span>
           <div>
-            <strong>3D Surfaces</strong>
-            <small>{replaying ? "Building from the replay" : "Building in real time"}</small>
+            <strong>{t("3D 立体曲面", "3D Surfaces")}</strong>
+            <small>{replaying ? t("基于回放流实时构建", "Building from the replay") : t("基于全网实时流构建", "Building in real time")}</small>
           </div>
         </div>
         {SURFACES.map((surface) => {
           const blocked = surfaceAvailability(surface.kind, marketType);
+          const st = SURFACE_TEXT[locale][surface.kind];
           return (
             <button
               key={surface.kind}
@@ -286,39 +297,39 @@ export default function SurfacesView() {
               onClick={() => setSurface(surface.kind)}
             >
               <span className="surface-card-top">
-                <strong>{surface.title}</strong>
-                <span className={`surface-badge ${surface.source === "Model" ? "is-model" : ""}`}>{blocked ? "Perps" : surface.source}</span>
+                <strong>{st.title}</strong>
+                <span className={`surface-badge ${surface.source === "Model" ? "is-model" : ""}`}>{blocked ? t("需永续", "Perps") : st.source}</span>
               </span>
               <span className="surface-axes">
-                <span><em>X</em>Time</span>
-                <span><em>Y</em>{surface.y}</span>
-                <span><em>Z</em>{surface.z}</span>
+                <span><em>X</em>{t("时间", "Time")}</span>
+                <span><em>Y</em>{st.y}</span>
+                <span><em>Z</em>{st.z}</span>
               </span>
-              <span className="surface-use">{surface.use}</span>
+              <span className="surface-use">{st.use}</span>
             </button>
           );
         })}
-        <p className="surfaces-help">Drag to orbit · scroll to zoom · double-click to reset · hover for values</p>
+        <p className="surfaces-help">{t("左键拖拽旋转 · 滚轮缩放 · 双击重置视角 · 悬停查看精确数值", "Drag to orbit · scroll to zoom · double-click to reset · hover for values")}</p>
       </nav>
 
       <Panel
         className="surfaces-stage"
         icon={<Icon.Box />}
-        title={meta.title}
-        subtitle={`X time · Y ${meta.y.toLowerCase()} · Z ${meta.z.toLowerCase()}`}
+        title={metaText.title}
+        subtitle={`X ${t("时间", "time")} · Y ${metaText.y} · Z ${metaText.z}`}
         value={
           <span className="surface-title-extras">
-            {meta.source === "Model" && <span className="surface-badge is-model">Model</span>}
-            <SurfaceInfo title={meta.title} text={meta.note} use={meta.use} />
+            {meta.source === "Model" && <span className="surface-badge is-model">{metaText.source}</span>}
+            <SurfaceInfo title={metaText.title} text={metaText.note} use={metaText.use} />
           </span>
         }
         actions={controls}
       >
-        {unavailable ? (
+        {unavailableText ? (
           <div className="surface-empty">
-            <p>{unavailable}</p>
+            <p>{unavailableText}</p>
             {marketType !== "perpetual" && (
-              <Button className="is-primary" onClick={() => setMarketType("perpetual")} disabled={replaying}>Switch to perpetuals</Button>
+              <Button className="is-primary" onClick={() => setMarketType("perpetual")} disabled={replaying}>{t("切换至永续合约", "Switch to perpetuals")}</Button>
             )}
           </div>
         ) : (
@@ -326,8 +337,8 @@ export default function SurfacesView() {
             <SurfaceStats kind={kind} built={latest} engine={engine} tickSize={tickSize} />
             {kind === "funding" && !multiVenue && (
               <div className="surface-banner">
-                One venue gives a single ribbon. Aggregate every perp venue to compare carry across exchanges.
-                <Button className="chip is-primary" onClick={aggregateAllPerps} disabled={replaying}>Use All perps</Button>
+                {t("当前仅接入单一交易所。切换至「全网永续聚合」即可横向对比跨所套利费率曲面。", "One venue gives a single ribbon. Aggregate every perp venue to compare carry across exchanges.")}
+                <Button className="chip is-primary" onClick={aggregateAllPerps} disabled={replaying}>{t("切换全网永续聚合", "Use All perps")}</Button>
               </div>
             )}
             <SurfaceCanvas key={kind} engine={engine} build={build} scale={scale} onFrame={setLatest} />
@@ -364,10 +375,11 @@ function lastColumn(frame: SurfaceFrame): number {
 }
 
 function SurfaceStats({ kind, built, engine, tickSize }: { kind: SurfaceKind; built: Built | null; engine: SurfaceEngine; tickSize: number }) {
+  const { locale, t } = useLocale();
   if (!built || built.frame.kind !== kind) return <div className="surface-stats" />;
   const { frame } = built;
   const c = lastColumn(frame);
-  if (c < 0) return <div className="surface-stats"><Stat label="Status" value="Waiting for data" tone="muted" /></div>;
+  if (c < 0) return <div className="surface-stats"><Stat label={t("状态", "Status")} value={t("等待实时数据…", "Waiting for data")} tone="muted" /></div>;
   const at = (col: number, row: number) => frame.values[col * frame.rows + row];
   const price = (p: number) => formatPriceValue(p, priceDecimals(tickSize, p));
 
@@ -375,7 +387,6 @@ function SurfaceStats({ kind, built, engine, tickSize }: { kind: SurfaceKind; bu
     const bids = at(c, 0);
     const asks = at(c, frame.rows - 1);
     const imbalance = bids + asks > 0 ? (bids - asks) / (bids + asks) : 0;
-    // Depth change at the band edge over ~30 s: liquidity pulled or added.
     const span = Math.max(1, Math.round(30_000 / ((frame.t1 - frame.t0) / frame.cols)));
     const p = Math.max(frame.firstCol, c - span);
     const before = at(p, 0) + at(p, frame.rows - 1);
@@ -383,10 +394,10 @@ function SurfaceStats({ kind, built, engine, tickSize }: { kind: SurfaceKind; bu
     const band = Math.abs(frame.rowValues[0]);
     return (
       <div className="surface-stats">
-        <Stat label={`Bids within ${band} bps`} value={`$${formatCompact(bids)}`} tone="buy" />
-        <Stat label={`Asks within ${band} bps`} value={`$${formatCompact(asks)}`} tone="sell" />
-        <Stat label="Imbalance" value={`${imbalance > 0 ? "+" : ""}${(imbalance * 100).toFixed(1)}%`} tone={imbalance > 0.1 ? "buy" : imbalance < -0.1 ? "sell" : "muted"} />
-        <Stat label="Depth Δ 30s" value={`${change > 0 ? "+" : ""}${change.toFixed(1)}%`} tone={change < -15 ? "warn" : "muted"} title="A sharp drop is liquidity being pulled, a common spoofing tell" />
+        <Stat label={t(`${band} bps 内买深`, `Bids within ${band} bps`)} value={`$${formatCompact(bids)}`} tone="buy" />
+        <Stat label={t(`${band} bps 内卖深`, `Asks within ${band} bps`)} value={`$${formatCompact(asks)}`} tone="sell" />
+        <Stat label={t("深度失衡", "Imbalance")} value={`${imbalance > 0 ? "+" : ""}${(imbalance * 100).toFixed(1)}%`} tone={imbalance > 0.1 ? "buy" : imbalance < -0.1 ? "sell" : "muted"} />
+        <Stat label={t("30s 深度变化", "Depth Δ 30s")} value={`${change > 0 ? "+" : ""}${change.toFixed(1)}%`} tone={change < -15 ? "warn" : "muted"} title={t("深度骤降往往意味着流动性抽离或假单撤单 (Spoofing)", "A sharp drop is liquidity being pulled, a common spoofing tell")} />
       </div>
     );
   }
@@ -402,9 +413,9 @@ function SurfaceStats({ kind, built, engine, tickSize }: { kind: SurfaceKind; bu
     const distance = (r: number) => `${(((frame.rowValues[r] - current) / current) * 100).toFixed(2)}%`;
     return (
       <div className="surface-stats">
-        <Stat label="Largest long cluster" value={longBest >= 0 && at(c, longBest) > 0 ? price(frame.rowValues[longBest]) : "—"} sub={longBest >= 0 && at(c, longBest) > 0 ? `$${formatCompact(at(c, longBest))} · ${distance(longBest)}` : undefined} tone="sell" />
-        <Stat label="Largest short cluster" value={shortBest >= 0 && at(c, shortBest) > 0 ? price(frame.rowValues[shortBest]) : "—"} sub={shortBest >= 0 && at(c, shortBest) > 0 ? `$${formatCompact(at(c, shortBest))} · +${distance(shortBest)}` : undefined} tone="buy" />
-        <Stat label="Est. in range" value={`$${formatCompact(total)}`} tone="muted" />
+        <Stat label={t("下方最大多单集群", "Largest long cluster")} value={longBest >= 0 && at(c, longBest) > 0 ? price(frame.rowValues[longBest]) : "—"} sub={longBest >= 0 && at(c, longBest) > 0 ? `$${formatCompact(at(c, longBest))} · ${distance(longBest)}` : undefined} tone="sell" />
+        <Stat label={t("上方最大空单集群", "Largest short cluster")} value={shortBest >= 0 && at(c, shortBest) > 0 ? price(frame.rowValues[shortBest]) : "—"} sub={shortBest >= 0 && at(c, shortBest) > 0 ? `$${formatCompact(at(c, shortBest))} · +${distance(shortBest)}` : undefined} tone="buy" />
+        <Stat label={t("区间预估总额", "Est. in range")} value={`$${formatCompact(total)}`} tone="muted" />
       </div>
     );
   }
@@ -417,10 +428,10 @@ function SurfaceStats({ kind, built, engine, tickSize }: { kind: SurfaceKind; bu
     const mean = values.reduce((sum, x) => sum + x.v, 0) / values.length;
     return (
       <div className="surface-stats">
-        <Stat label="Highest" value={built.valueLabel(hi.v)} sub={VENUE_LABEL[hi.venue] ?? hi.venue} tone={hi.v >= 0 ? "buy" : "sell"} />
-        <Stat label="Lowest" value={built.valueLabel(lo.v)} sub={VENUE_LABEL[lo.venue] ?? lo.venue} tone={lo.v >= 0 ? "buy" : "sell"} />
-        <Stat label="Cross-venue spread" value={built.valueLabel(hi.v - lo.v).replace(/^\+/, "")} title="Short the highest, long the lowest" tone="poc" />
-        <Stat label="Mean" value={built.valueLabel(mean)} tone="muted" />
+        <Stat label={t("最高费率所", "Highest")} value={built.valueLabel(hi.v)} sub={venueDisplayName(hi.venue, locale)} tone={hi.v >= 0 ? "buy" : "sell"} />
+        <Stat label={t("最低费率所", "Lowest")} value={built.valueLabel(lo.v)} sub={venueDisplayName(lo.venue, locale)} tone={lo.v >= 0 ? "buy" : "sell"} />
+        <Stat label={t("跨所套利利差", "Cross-venue spread")} value={built.valueLabel(hi.v - lo.v).replace(/^\+/, "")} title={t("做空最高费率所、做多最低费率所的理论套利空间", "Short the highest, long the lowest")} tone="poc" />
+        <Stat label={t("全网均值", "Mean")} value={built.valueLabel(mean)} tone="muted" />
       </div>
     );
   }
@@ -432,8 +443,8 @@ function SurfaceStats({ kind, built, engine, tickSize }: { kind: SurfaceKind; bu
   }
   return (
     <div className="surface-stats">
-      <Stat label="Peak level" value={price(frame.rowValues[peak])} sub={built.valueLabel(at(c, peak))} tone={at(c, peak) >= 0 ? "buy" : "sell"} />
-      <Stat label="Window total" value={built.valueLabel(net)} tone={frame.signed ? (net >= 0 ? "buy" : "sell") : "muted"} />
+      <Stat label={t("峰值价位", "Peak level")} value={price(frame.rowValues[peak])} sub={built.valueLabel(at(c, peak))} tone={at(c, peak) >= 0 ? "buy" : "sell"} />
+      <Stat label={t("窗口累计", "Window total")} value={built.valueLabel(net)} tone={frame.signed ? (net >= 0 ? "buy" : "sell") : "muted"} />
     </div>
   );
 }

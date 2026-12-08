@@ -35,4 +35,6 @@ export function GitHubIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-export const REPO_URL = "https://github.com/zadescoxp/order-flow-screener";
+import { SITE } from "@/lib/site";
+
+export const REPO_URL = SITE.repo;

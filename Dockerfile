@@ -21,31 +21,29 @@ ENV NEXT_PUBLIC_FINNHUB_API_KEY=$NEXT_PUBLIC_FINNHUB_API_KEY
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 
 RUN --mount=type=cache,target=/app/.next/cache \
-    npm run build \
-    && npm prune --omit=dev
+    npm run build
 
 FROM node:${NODE_VERSION} AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
-LABEL org.opencontainers.image.title="order-flow-tracker" \
-      org.opencontainers.image.description="Real-time order flow terminal for crypto and FX" \
-      org.opencontainers.image.source="https://github.com/zadescoxp/order-flow-screener" \
+LABEL org.opencontainers.image.title="order-flow-screener" \
+      org.opencontainers.image.description="Real-time order flow terminal for crypto, US stock perps and FX (Chinese & English)" \
+      org.opencontainers.image.source="https://github.com/gouqizi2214730-source/order-flow-screener" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.url="https://github.com/zadescoxp/order-flow-screener"
+      org.opencontainers.image.url="https://github.com/gouqizi2214730-source/order-flow-screener"
 
 RUN apk add --no-cache libc6-compat
 
-COPY --from=builder --chown=node:node /app/package.json ./package.json
-COPY --from=builder --chown=node:node /app/next.config.ts ./next.config.ts
 COPY --from=builder --chown=node:node /app/public ./public
-COPY --from=builder --chown=node:node /app/.next ./.next
-COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 
 USER node
 EXPOSE 3000
 
-CMD ["sh", "-c", "./node_modules/.bin/next start -H 0.0.0.0 -p ${PORT:-3000}"]
+CMD ["node", "server.js"]

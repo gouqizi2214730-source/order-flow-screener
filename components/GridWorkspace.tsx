@@ -18,6 +18,8 @@ import OpenInterestPanel from "@/components/OpenInterestPanel";
 import VenuesPanel from "@/components/VenuesPanel";
 import { Icon } from "@/components/ui/Icons";
 import { Menu } from "@/components/ui/Primitives";
+import { useLocale } from "@/hooks/useLocale";
+import { GRID_PANEL_TEXT } from "@/lib/i18n";
 
 const COMPONENTS: Record<GridPanelId, React.ComponentType> = {
   footprint: FootprintChart,
@@ -35,7 +37,7 @@ const COMPONENTS: Record<GridPanelId, React.ComponentType> = {
 
 const GAP = 8;
 const MIN_ROW_HEIGHT = 16;
-const STACK_BREAKPOINT = 900; // below this, panels stack in reading order
+const STACK_BREAKPOINT = 900;
 
 export default function GridWorkspace() {
   const layout = useLayoutStore((s) => s.layout);
@@ -45,7 +47,6 @@ export default function GridWorkspace() {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const [height, setHeight] = useState(0);
 
-  // Row height fills the grid area (below the edit bar) with GRID_ROWS rows.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -109,12 +110,14 @@ export default function GridWorkspace() {
 }
 
 function GridPanel({ id, marketType }: { id: GridPanelId; marketType: string }) {
+  const { locale, t } = useLocale();
   const spec = PANEL_SPEC[id];
+  const label = GRID_PANEL_TEXT[locale][id].label;
   if (spec.perpOnly && marketType !== "perpetual") {
     return (
-      <section className="panel grid-placeholder" aria-label={spec.label}>
-        <strong>{spec.label}</strong>
-        <span>Available on perpetual markets</span>
+      <section className="panel grid-placeholder" aria-label={label}>
+        <strong>{label}</strong>
+        <span>{t("仅适用于永续合约市场", "Available on perpetual markets")}</span>
       </section>
     );
   }
@@ -123,21 +126,22 @@ function GridPanel({ id, marketType }: { id: GridPanelId; marketType: string }) 
 }
 
 function EditOverlay({ item }: { item: GridItem }) {
+  const { locale, t } = useLocale();
   const removePanel = useLayoutStore((s) => s.removePanel);
-  const spec = PANEL_SPEC[item.i];
+  const label = GRID_PANEL_TEXT[locale][item.i].label;
   return (
-    <div className="grid-edit-overlay" title="Drag to move">
+    <div className="grid-edit-overlay" title={t("按住拖拽移动面板", "Drag to move")}>
       <button
         type="button"
         className="grid-edit-remove"
-        aria-label={`Remove ${spec.label}`}
-        title={`Remove ${spec.label}`}
+        aria-label={`${t("移除", "Remove")} ${label}`}
+        title={`${t("移除", "Remove")} ${label}`}
         onClick={() => removePanel(item.i)}
       >
         <Icon.Close />
       </button>
       <div className="grid-edit-label">
-        <strong>{spec.label}</strong>
+        <strong>{label}</strong>
         <span>
           {item.w} × {item.h}
         </span>
@@ -147,51 +151,57 @@ function EditOverlay({ item }: { item: GridItem }) {
 }
 
 function AddPanelMenu() {
+  const { locale, t } = useLocale();
   const layout = useLayoutStore((s) => s.layout);
   const addPanel = useLayoutStore((s) => s.addPanel);
   const missing = GRID_PANELS.filter((spec) => !layout.some((item) => item.i === spec.id));
   return (
-    <Menu buttonClassName="chip" label={<>+ Add panel</>} align="left">
+    <Menu buttonClassName="chip" label={<>+ {t("添加面板", "Add panel")}</>} align="left">
       <div className="grid-add-menu">
-        {missing.length === 0 && <div className="grid-add-empty">Every panel is on the grid</div>}
-        {missing.map((spec) => (
-          <button key={spec.id} type="button" className="grid-add-item" onClick={() => addPanel(spec.id)}>
-            <span>{spec.label}</span>
-            <small>{spec.hint}</small>
-          </button>
-        ))}
+        {missing.length === 0 && <div className="grid-add-empty">{t("所有面板均已在网格中", "Every panel is on the grid")}</div>}
+        {missing.map((spec) => {
+          const text = GRID_PANEL_TEXT[locale][spec.id];
+          return (
+            <button key={spec.id} type="button" className="grid-add-item" onClick={() => addPanel(spec.id)}>
+              <span>{text.label}</span>
+              <small>{text.hint}</small>
+            </button>
+          );
+        })}
       </div>
     </Menu>
   );
 }
 
 function EditBar() {
+  const { t } = useLocale();
   const setEditing = useLayoutStore((s) => s.setEditing);
   return (
-    <div className="grid-edit-bar" role="toolbar" aria-label="Layout editing">
-      <span className="grid-edit-bar-title">Editing layout</span>
-      <span className="grid-edit-bar-hint">Drag a panel to move it · drag its edge or corner to resize</span>
+    <div className="grid-edit-bar" role="toolbar" aria-label={t("布局编辑工具栏", "Layout editing")}>
+      <span className="grid-edit-bar-title">{t("正在编辑自由布局", "Editing layout")}</span>
+      <span className="grid-edit-bar-hint">{t("拖拽面板调整位置 · 拖拽边缘或右下角缩放大小", "Drag a panel to move it · drag its edge or corner to resize")}</span>
       <AddPanelMenu />
       <button type="button" className="ui-button chip is-primary" onClick={() => setEditing(false)}>
-        Done
+        {t("完成", "Done")}
       </button>
     </div>
   );
 }
 
 function EmptyGrid() {
+  const { t } = useLocale();
   const setEditing = useLayoutStore((s) => s.setEditing);
   const applyPreset = useLayoutStore((s) => s.applyPreset);
   return (
     <div className="grid-empty">
-      <strong>Your grid is empty</strong>
-      <span>Add panels while editing, or start from a preset.</span>
+      <strong>{t("当前网格为空", "Your grid is empty")}</strong>
+      <span>{t("进入编辑模式添加面板，或直接应用预设布局。", "Add panels while editing, or start from a preset.")}</span>
       <div className="grid-empty-actions">
         <button type="button" className="ui-button chip" onClick={() => setEditing(true)}>
-          Edit layout
+          {t("编辑布局", "Edit layout")}
         </button>
         <button type="button" className="ui-button chip is-primary" onClick={() => applyPreset("order-flow")}>
-          Use Order flow preset
+          {t("使用订单流标准预设", "Use Order flow preset")}
         </button>
       </div>
     </div>

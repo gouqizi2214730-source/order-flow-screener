@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useSessionStore } from "@/lib/session/SessionContext";
-import { OI_REGIME_HINT, OI_REGIME_LABEL, oiWindowChange, type OIRegime } from "@/lib/engine/derivatives";
+import { oiWindowChange, type OIRegime } from "@/lib/engine/derivatives";
 import { useCanvas, withAlpha, monoFont, type Palette } from "@/hooks/useCanvas";
 import { STUDY_AXIS_W, STUDY_TIME_H, drawAxisTag, drawEmpty, drawTimeAxis, drawValueAxis } from "@/lib/chartUtils";
 import { formatClock, formatCompact, formatPercent, formatPriceValue, formatSigned, priceDecimals } from "@/lib/format";
@@ -11,6 +11,8 @@ import { Panel, Segmented, Stat } from "@/components/ui/Primitives";
 import { showTooltip, hideTooltip } from "./GlobalTooltip";
 import type { OpenInterestPoint } from "@/lib/types/market";
 import { displaySymbol } from "@/lib/config/stocks";
+import { useLocale } from "@/hooks/useLocale";
+import { OI_REGIME_TEXT } from "@/lib/i18n";
 
 // ─── Open Interest ───────────────────────────────────────────────
 // Summed open interest across the selected perpetual venues, sampled
@@ -41,6 +43,7 @@ function downsample(points: OpenInterestPoint[], max: number): OpenInterestPoint
 }
 
 export default function OpenInterestPanel() {
+  const { locale, t } = useLocale();
   const history = useSessionStore((s) => s.oiHistory);
   const derivatives = useSessionStore((s) => s.derivatives);
   const tickSize = useSessionStore((s) => s.tickSize);
@@ -61,7 +64,7 @@ export default function OpenInterestPanel() {
       const plotT = 8;
       const plotB = H - STUDY_TIME_H;
       if (history.length < 2) {
-        drawEmpty(ctx, W, H, derivatives ? "Collecting open interest…" : "Waiting for open interest…", p);
+        drawEmpty(ctx, W, H, derivatives ? t("正在累计全网持仓量序列…", "Collecting open interest…") : t("等待交易所推送持仓量…", "Waiting for open interest…"), p);
         visibleRef.current = { points: [], slot: 0, plotR };
         return;
       }
@@ -123,7 +126,7 @@ export default function OpenInterestPanel() {
       drawTimeAxis(ctx, points.map((pt) => pt.time), xOf, plotB, W, p, true);
       visibleRef.current = { points, slot, plotR };
     },
-    [history, derivatives, change, showPrice, decimals]
+    [history, derivatives, change, showPrice, decimals, t]
   );
 
   const { containerRef, canvasRef } = useCanvas(draw);
@@ -136,13 +139,16 @@ export default function OpenInterestPanel() {
     const pt = points[Math.round(x / slot)];
     if (!pt) return hideTooltip();
     showTooltip(
-      `Open interest ${formatCompact(pt.openInterest, 3)} ${base}`,
+      `${t("全网持仓量 OI", "Open interest")} ${formatCompact(pt.openInterest, 3)} ${base}`,
       [
-        `Time: ${formatClock(pt.time)}`,
-        `Notional: $${formatCompact(pt.openInterest * pt.price, 2)}`,
-        `Price: ${formatPriceValue(pt.price, decimals)}`,
+        `${t("时间", "Time")}: ${formatClock(pt.time)}`,
+        `${t("名义价值", "Notional")}: $${formatCompact(pt.openInterest * pt.price, 2)}`,
+        `${t("价格", "Price")}: ${formatPriceValue(pt.price, decimals)}`,
         "",
-        "What this means: Open interest is the number of open contracts. Rising OI means new positions are opening; falling OI means positions are closing.",
+        t(
+          "微观含义：持仓上升表示新资金建仓，持仓下降表示存量仓位平仓或被强平。",
+          "What this means: Rising OI means new positions are opening; falling OI means positions are closing."
+        ),
       ].join("\n"),
       e
     );
@@ -153,8 +159,8 @@ export default function OpenInterestPanel() {
 
   return (
     <Panel
-      title="Open Interest" icon={<Icon.Layers />}
-      subtitle={reporting > 1 ? `summed over ${reporting} venues` : "open contracts"}
+      title={t("持仓量 (OI)", "Open Interest")} icon={<Icon.Layers />}
+      subtitle={reporting > 1 ? t(`聚合 ${reporting} 家永续交易所`, `summed over ${reporting} venues`) : t("未平仓合约", "open contracts")}
       value={
         derivatives?.openInterestValue ? (
           <span className="tone-accent">${formatCompact(derivatives.openInterestValue, 2)}</span>
@@ -165,9 +171,9 @@ export default function OpenInterestPanel() {
       actions={
         <>
           <button type="button" className={`ui-button chip ${showPrice ? "is-active" : ""}`} onClick={() => setShowPrice((v) => !v)}>
-            Price
+            {t("叠加价格", "Price")}
           </button>
-          <Segmented size="xs" value={windowSec} onChange={setWindowSec} options={OI_WINDOWS} ariaLabel="Regime window" />
+          <Segmented size="xs" value={windowSec} onChange={setWindowSec} options={OI_WINDOWS} ariaLabel={t("四象限计算窗口", "Regime window")} />
         </>
       }
       footer={
@@ -179,15 +185,15 @@ export default function OpenInterestPanel() {
             tone={change ? (change.oiChange >= 0 ? "buy" : "sell") : "muted"}
           />
           <Stat
-            label="Price Δ"
+            label={t("涨跌幅", "Price Δ")}
             value={change ? formatPercent(change.priceChange * 100, 2) : "—"}
             tone={change ? (change.priceChange >= 0 ? "buy" : "sell") : "muted"}
           />
           <Stat
-            label="Regime"
-            value={regime ? OI_REGIME_LABEL[regime] : "—"}
+            label={t("四象限状态", "Regime")}
+            value={regime ? OI_REGIME_TEXT[locale][regime].label : "—"}
             tone={regimeTone(regime)}
-            title={regime ? OI_REGIME_HINT[regime] : "Needs a full window of open-interest history"}
+            title={regime ? OI_REGIME_TEXT[locale][regime].hint : t("需要累计完整窗口的持仓量历史", "Needs a full window of open-interest history")}
           />
         </div>
       }

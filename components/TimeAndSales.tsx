@@ -6,6 +6,7 @@ import { formatClock, formatCompact, formatPriceValue, priceDecimals, VENUE_SHOR
 import { Icon } from "@/components/ui/Icons";
 import { Panel, Segmented } from "@/components/ui/Primitives";
 import type { NormalizedLiquidation, NormalizedTrade } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
 
 // ─── Time & Sales ────────────────────────────────────────────────
 // Executed prints, newest first. Size is compared to the session's
@@ -27,6 +28,7 @@ type TapeRow =
   | { kind: "liq"; liq: NormalizedLiquidation };
 
 export default function TimeAndSales() {
+  const { t } = useLocale();
   const trades = useSessionStore((s) => s.recentTrades);
   const session = useSessionStore((s) => s.session);
   const tickSize = useSessionStore((s) => s.tickSize);
@@ -69,33 +71,42 @@ export default function TimeAndSales() {
   const recentTotal = trades.slice(0, 200).reduce((s, t) => s + t.quantity, 0);
   const buyShare = recentTotal ? recentBuy / recentTotal : 0.5;
 
+  const filterOptions = (isPerp ? PERP_FILTERS : FILTERS).map((opt) => ({
+    value: opt.value,
+    label: opt.value === 0 ? t("全部", "All") : opt.value === LIQ_FILTER ? t("爆仓", "Liq") : opt.label,
+  }));
+
   return (
     <Panel
-      title="Time & Sales" icon={<Icon.Tape />}
-      subtitle={avg ? `avg print ${formatCompact(avg, 3)}` : "executed prints"}
+      title={t("逐笔成交", "Time & Sales")} icon={<Icon.Tape />}
+      subtitle={avg ? `${t("均笔", "avg print")} ${formatCompact(avg, 3)}` : t("实时成交流", "executed prints")}
       className="tape-panel"
-      actions={<Segmented size="xs" value={activeFilter} onChange={setFilter} options={isPerp ? PERP_FILTERS : FILTERS} ariaLabel="Minimum size vs average, or liquidations only" />}
+      actions={<Segmented size="xs" value={activeFilter} onChange={setFilter} options={filterOptions} ariaLabel={t("按相对均笔倍数或爆仓过滤", "Minimum size vs average, or liquidations only")} />}
       footer={
-        <div className="book-imbalance" title="Aggressor split over the last 200 prints">
-          <span className="tone-buy">Buy {(buyShare * 100).toFixed(0)}%</span>
+        <div className="book-imbalance" title={t("最近 200 笔主动买/卖成交量占比", "Aggressor split over the last 200 prints")}>
+          <span className="tone-buy">{t("主动买", "Buy")} {(buyShare * 100).toFixed(0)}%</span>
           <div className="imbalance-track">
             <div className="imbalance-bid" style={{ width: `${buyShare * 100}%` }} />
           </div>
-          <span className="tone-sell">Sell {((1 - buyShare) * 100).toFixed(0)}%</span>
+          <span className="tone-sell">{t("主动卖", "Sell")} {((1 - buyShare) * 100).toFixed(0)}%</span>
         </div>
       }
     >
       <div className={`tape ${showVenue ? "with-venue" : ""}`}>
         <div className="tape-head">
-          <span>Time</span>
-          <span>Price</span>
-          <span>Size</span>
-          {showVenue && <span>Venue</span>}
+          <span>{t("时间", "Time")}</span>
+          <span>{t("价格", "Price")}</span>
+          <span>{t("数量", "Size")}</span>
+          {showVenue && <span>{t("来源", "Venue")}</span>}
         </div>
         <div className="tape-body">
           {rows.length === 0 && (
             <div className="empty-state">
-              {activeFilter === LIQ_FILTER ? "No liquidations yet this session" : trades.length ? "No prints match the filter" : "Waiting for trades…"}
+              {activeFilter === LIQ_FILTER
+                ? t("当前会话暂未触发强平爆仓", "No liquidations yet this session")
+                : trades.length
+                  ? t("暂无满足过滤条件的成交", "No prints match the filter")
+                  : t("正在等待逐笔成交流…", "Waiting for trades…")}
             </div>
           )}
           {rows.map((row) => {

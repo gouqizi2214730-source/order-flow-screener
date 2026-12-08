@@ -1,0 +1,14 @@
+{
+  "name": "order-flow-screener-desktop",
+  "version": "2.8.0",
+  "private": true,
+  "description": "Windows native desktop shell for Order Flow Screener v2.8.0 (Next.js standalone + Electron)",
+  "main": "main.cjs",
+  "devDependencies": {
+    "@electron/packager": "^18.4.0",
+    "electron": "^35.2.0"
+  },
+  "dependencies": {
+    "order-flow-tracker": "file:.."
+  }
+}

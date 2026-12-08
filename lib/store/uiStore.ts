@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { applyTheme, type Theme } from "@/lib/theme";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n";
 import type { HeatmapSettings, PanelVisibility, ToolProfile } from "@/lib/types/market";
 import type { SurfaceKind } from "@/lib/engine/surfaces";
 
@@ -90,6 +91,7 @@ export const DEFAULT_INDICATORS: IndicatorSettings = {
 };
 
 interface UIStore {
+  locale: Locale;
   toolProfile: ToolProfile;
   panels: PanelVisibility;
   theme: Theme;
@@ -102,6 +104,11 @@ interface UIStore {
   surface: SurfaceKind;
   cvdView: CvdView;
   liquidationView: LiquidationView;
+  aiDrawerOpen: boolean;
+  controlCenterTab: "datasources" | "updater" | null;
+  setLocale: (locale: Locale) => void;
+  setAiDrawerOpen: (open: boolean) => void;
+  setControlCenterTab: (tab: "datasources" | "updater" | null) => void;
   setCvdView: (view: CvdView) => void;
   setLiquidationView: (view: LiquidationView) => void;
   setView: (view: AppView) => void;
@@ -119,6 +126,7 @@ interface UIStore {
 export const useUIStore = create<UIStore>()(
   persist(
     (set) => ({
+      locale: DEFAULT_LOCALE,
       toolProfile: "order-flow",
       panels: PROFILE_PANELS["order-flow"],
       theme: "dark",
@@ -130,6 +138,11 @@ export const useUIStore = create<UIStore>()(
       surface: "liquidity",
       cvdView: "market",
       liquidationView: "timeline",
+      aiDrawerOpen: false,
+      controlCenterTab: null,
+      setLocale: (locale) => set({ locale }),
+      setAiDrawerOpen: (aiDrawerOpen) => set({ aiDrawerOpen }),
+      setControlCenterTab: (controlCenterTab) => set({ controlCenterTab }),
       setCvdView: (cvdView) => set({ cvdView }),
       setLiquidationView: (liquidationView) => set({ liquidationView }),
       setView: (view) => set({ view }),
@@ -165,6 +178,7 @@ export const useUIStore = create<UIStore>()(
       // Hydrated manually after mount to keep SSR markup stable.
       skipHydration: true,
       partialize: (state) => ({
+        locale: state.locale,
         toolProfile: state.toolProfile,
         panels: state.panels,
         theme: state.theme,
@@ -192,6 +206,7 @@ export const useUIStore = create<UIStore>()(
         return {
           ...current,
           ...saved,
+          locale: saved.locale === "en-US" ? "en-US" : "zh-CN",
           panels: { ...current.panels, ...(saved.panels ?? {}) },
           indicators: { ...DEFAULT_INDICATORS, ...(saved.indicators ?? {}) },
           heatmap: { ...current.heatmap, ...(saved.heatmap ?? {}) },

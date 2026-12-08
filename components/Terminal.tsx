@@ -9,8 +9,11 @@ import ReplayBar from "@/components/ReplayBar";
 import { MarketSessionProvider, useSessionStore } from "@/lib/session/SessionContext";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useLayoutStore } from "@/lib/store/layoutStore";
+import { useRuntimeConfigStore } from "@/lib/store/runtimeConfigStore";
 import GridWorkspace from "@/components/GridWorkspace";
 import SurfacesView from "@/components/SurfacesView";
+import AIAnalysisDrawer from "@/components/AIAnalysisDrawer";
+import ControlCenterModal from "@/components/ControlCenterModal";
 import { applyTheme } from "@/lib/theme";
 import TopBar from "@/components/TopBar";
 import MarketStatsBar from "@/components/MarketStatsBar";
@@ -31,24 +34,16 @@ import StatusBar from "@/components/StatusBar";
 import BugReportDialog from "@/components/BugReportDialog";
 import { Icon } from "@/components/ui/Icons";
 import type { PanelVisibility } from "@/lib/types/market";
+import { useLocale } from "@/hooks/useLocale";
 
-// ─── Terminal shell ──────────────────────────────────────────────
-//  ┌ top bar ─────────────────────────────────────────────┐
-//  ├ KPI strip ───────────────────────────────────────────┤
-//  │ footprint + session profile        │ order book       │
-//  │                                    │ book imbalance   │
-//  ├ studies: CVD · Vol Z · OI · Liq ·  ─┤ time & sales     │
-//  │          RV · Depth                 │                  │
-//  └ status bar ──────────────────────────────────────────┘
-
-const STUDIES: { key: keyof PanelVisibility; label: string; Component: React.ComponentType; perpOnly?: boolean }[] = [
-  { key: "cvd", label: "Cumulative delta", Component: CVDPanel },
-  { key: "volumeZ", label: "Volume z-score", Component: VolumeZScorePanel },
-  { key: "openInterest", label: "Open interest", Component: OpenInterestPanel, perpOnly: true },
-  { key: "liquidations", label: "Liquidations", Component: LiquidationsPanel, perpOnly: true },
-  { key: "venues", label: "Venues", Component: VenuesPanel },
-  { key: "volatility", label: "Volatility", Component: VolatilityPanel },
-  { key: "depthOfMarket", label: "Depth", Component: DepthOfMarket },
+const STUDIES: { key: keyof PanelVisibility; labelZh: string; labelEn: string; Component: React.ComponentType; perpOnly?: boolean }[] = [
+  { key: "cvd", labelZh: "累计 Delta", labelEn: "Cumulative delta", Component: CVDPanel },
+  { key: "volumeZ", labelZh: "量能 Z-Score", labelEn: "Volume z-score", Component: VolumeZScorePanel },
+  { key: "openInterest", labelZh: "持仓量 OI", labelEn: "Open interest", Component: OpenInterestPanel, perpOnly: true },
+  { key: "liquidations", labelZh: "强平爆仓", labelEn: "Liquidations", Component: LiquidationsPanel, perpOnly: true },
+  { key: "venues", labelZh: "跨所对比", labelEn: "Venues", Component: VenuesPanel },
+  { key: "volatility", labelZh: "已实现波动率", labelEn: "Volatility", Component: VolatilityPanel },
+  { key: "depthOfMarket", labelZh: "市场深度", labelEn: "Depth", Component: DepthOfMarket },
 ];
 
 export default function Terminal() {
@@ -62,6 +57,7 @@ export default function Terminal() {
 function SessionTerminal() {
   useMarketData();
   useAlerts();
+  const { locale, t } = useLocale();
 
   const panels = useUIStore((s) => s.panels);
   const theme = useUIStore((s) => s.theme);
@@ -77,6 +73,7 @@ function SessionTerminal() {
     void useUIStore.persist.rehydrate();
     void useAlertStore.persist.rehydrate();
     void useLayoutStore.persist.rehydrate();
+    void useRuntimeConfigStore.getState().hydrate();
   }, []);
 
   const layoutMode = useLayoutStore((s) => s.mode);
@@ -86,13 +83,11 @@ function SessionTerminal() {
     applyTheme(theme);
   }, [theme]);
 
-  // The value-area % is a UI preference but the profile is computed in the session.
   const valueAreaPct = useUIStore((s) => s.indicators.valueAreaPct);
   const setValueAreaPct = useSessionStore((s) => s.setValueAreaPct);
   useEffect(() => setValueAreaPct(valueAreaPct), [valueAreaPct, setValueAreaPct]);
 
   const marketType = useSessionStore((s) => s.marketType);
-  // Liquidations and open interest exist only for perpetual markets.
   const studies = STUDIES.filter((study) => panels[study.key] && (!study.perpOnly || marketType === "perpetual"));
   const showSidebar = panels.orderBook || panels.obi || panels.timeSales;
 
@@ -101,6 +96,8 @@ function SessionTerminal() {
       <GlobalTooltip />
       <HoverHint />
       <BugReportDialog />
+      <ControlCenterModal />
+      <AIAnalysisDrawer />
       <TopBar />
       <ReplayBar />
       <MarketStatsBar />
@@ -110,67 +107,70 @@ function SessionTerminal() {
       ) : layoutMode === "grid" ? (
         <GridWorkspace />
       ) : (
-      <div className="workspace">
-        <div className="workspace-main">
-          <div className="chart-area">
-            <FootprintChart />
+        <div className="workspace">
+          <div className="workspace-main">
+            <div className="chart-area">
+              <FootprintChart />
+            </div>
+            {studies.length > 0 && studiesCollapsed && (
+              <div className="studies-dock is-collapsed">
+                <button type="button" className="studies-bar" aria-expanded={false} onClick={() => setStudiesCollapsed(false)}>
+                  <strong>{t("量化副图", "Studies")}</strong>
+                  <span className="studies-bar-list">
+                    {studies.map((study) => (locale === "zh-CN" ? study.labelZh : study.labelEn)).join("  ·  ")}
+                  </span>
+                  <span className="studies-bar-chevron" style={{ transform: "rotate(180deg)" }}>
+                    <Icon.Chevron />
+                  </span>
+                </button>
+              </div>
+            )}
+            {studies.length > 0 && !studiesCollapsed && (
+              <div className="studies-dock" style={{ height: dockHeight }}>
+                <ResizeHandle direction="top" onResize={(d) => setDockHeight((h) => clamp(h - d, 180, 560))} />
+                <button type="button" className="studies-collapse" aria-expanded onClick={() => setStudiesCollapsed(true)}>
+                  <Icon.Chevron /> {t("收起副图", "Hide studies")}
+                </button>
+                {studies.map(({ key, Component }) => (
+                  <div key={key} className="study-slot">
+                    <Component />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          {studies.length > 0 && studiesCollapsed && (
-            // Folded: one quiet bar that names what is inside, so the chart keeps the room.
-            <div className="studies-dock is-collapsed">
-              <button type="button" className="studies-bar" aria-expanded={false} onClick={() => setStudiesCollapsed(false)}>
-                <strong>Studies</strong>
-                <span className="studies-bar-list">{studies.map((study) => study.label).join("  ·  ")}</span>
-                <span className="studies-bar-chevron" style={{ transform: "rotate(180deg)" }}><Icon.Chevron /></span>
-              </button>
-            </div>
-          )}
-          {studies.length > 0 && !studiesCollapsed && (
-            <div className="studies-dock" style={{ height: dockHeight }}>
-              <ResizeHandle direction="top" onResize={(d) => setDockHeight((h) => clamp(h - d, 180, 560))} />
-              <button type="button" className="studies-collapse" aria-expanded onClick={() => setStudiesCollapsed(true)}>
-                <Icon.Chevron /> Hide studies
-              </button>
-              {studies.map(({ key, Component }) => (
-                <div key={key} className="study-slot">
-                  <Component />
+
+          {showSidebar && (
+            <aside className="sidebar" style={{ width: sidebarWidth }} ref={sidebarRef}>
+              <ResizeHandle direction="left" onResize={(d) => setSidebarWidth((w) => clamp(w - d, 260, 520))} />
+              {panels.orderBook && (
+                <div className="sidebar-slot" style={{ flex: panels.timeSales ? `${bookShare} 1 0` : "1 1 0" }}>
+                  <OrderBookPanel />
+                  {panels.timeSales && (
+                    <ResizeHandle
+                      direction="bottom"
+                      onResize={(d) => {
+                        const total = sidebarRef.current?.clientHeight ?? 800;
+                        setBookShare((s) => clamp(s + d / total, 0.25, 0.8));
+                      }}
+                    />
+                  )}
                 </div>
-              ))}
-            </div>
+              )}
+              {panels.obi && (
+                <div className="sidebar-slot" style={{ flex: `0 0 ${obiHeight}px` }}>
+                  <OBIPanel />
+                  <ResizeHandle direction="bottom" onResize={(d) => setObiHeight((h) => clamp(h + d, 140, 340))} />
+                </div>
+              )}
+              {panels.timeSales && (
+                <div className="sidebar-slot" style={{ flex: panels.orderBook ? `${1 - bookShare} 1 0` : "1 1 0" }}>
+                  <TimeAndSales />
+                </div>
+              )}
+            </aside>
           )}
         </div>
-
-        {showSidebar && (
-          <aside className="sidebar" style={{ width: sidebarWidth }} ref={sidebarRef}>
-            <ResizeHandle direction="left" onResize={(d) => setSidebarWidth((w) => clamp(w - d, 260, 520))} />
-            {panels.orderBook && (
-              <div className="sidebar-slot" style={{ flex: panels.timeSales ? `${bookShare} 1 0` : "1 1 0" }}>
-                <OrderBookPanel />
-                {panels.timeSales && (
-                  <ResizeHandle
-                    direction="bottom"
-                    onResize={(d) => {
-                      const total = sidebarRef.current?.clientHeight ?? 800;
-                      setBookShare((s) => clamp(s + d / total, 0.25, 0.8));
-                    }}
-                  />
-                )}
-              </div>
-            )}
-            {panels.obi && (
-              <div className="sidebar-slot" style={{ flex: `0 0 ${obiHeight}px` }}>
-                <OBIPanel />
-                <ResizeHandle direction="bottom" onResize={(d) => setObiHeight((h) => clamp(h + d, 140, 340))} />
-              </div>
-            )}
-            {panels.timeSales && (
-              <div className="sidebar-slot" style={{ flex: panels.orderBook ? `${1 - bookShare} 1 0` : "1 1 0" }}>
-                <TimeAndSales />
-              </div>
-            )}
-          </aside>
-        )}
-      </div>
       )}
 
       <StatusBar />

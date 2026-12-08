@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { SITE } from "@/lib/site";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -14,9 +13,9 @@ export const metadata: Metadata = {
   description: SITE.description,
   applicationName: SITE.shortName,
   keywords: SITE.keywords,
-  authors: [{ name: "zadescoxp", url: "https://github.com/zadescoxp" }],
-  creator: "zadescoxp",
-  publisher: "zadescoxp",
+  authors: [{ name: "gouqizi2214730-source", url: SITE.repo }],
+  creator: "gouqizi2214730-source",
+  publisher: "gouqizi2214730-source",
   category: "finance",
   alternates: { canonical: "/" },
   openGraph: {
@@ -25,14 +24,12 @@ export const metadata: Metadata = {
     siteName: SITE.name,
     title: SITE.title,
     description: SITE.description,
-    locale: "en_US",
-    // Images come from app/opengraph-image.tsx.
+    locale: "zh_CN",
   },
   twitter: {
     card: "summary_large_image",
     title: SITE.title,
     description: SITE.description,
-    // Images come from app/twitter-image.tsx.
   },
   robots: {
     index: true,
@@ -59,38 +56,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full">
-      <head>
-        <link
-          rel="preconnect"
-          href="https://fonts.googleapis.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
+    <html lang="zh-CN" className="h-full">
       <body className="min-h-full flex flex-col">
         {children}
-        {/* Google Analytics 4 — uses next/script to avoid SSR script warning */}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-RECLTGYHCC"
-          strategy="afterInteractive"
-        />
-        <Script id="ga4-init" strategy="afterInteractive">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
-            gtag('config', 'G-RECLTGYHCC');
-          `}
-        </Script>
       </body>
     </html>
   );
