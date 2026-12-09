@@ -17,6 +17,9 @@ import { drawVenueBadge, onVenueLogosReady, preloadVenueLogos, selectBadged } fr
 import type { MicroEvent } from "@/lib/engine/microstructure";
 import { useMarketSession } from "@/lib/session/SessionContext";
 import { usePriorSessions } from "@/hooks/usePriorSessions";
+import { useFootprintHistoricalBackfill } from "@/hooks/useHistoricalKlines";
+import { mergeHistoricalAndLiveCandles } from "@/lib/engine/historicalKlines";
+import { useLocalHistoryStore } from "@/lib/store/localHistoryStore";
 import type { BigTrade, FootprintCandle, NormalizedLiquidation, VolumeProfile } from "@/lib/types/market";
 import { displaySymbol } from "@/lib/config/stocks";
 import { useLocale } from "@/hooks/useLocale";
@@ -148,11 +151,19 @@ export default function FootprintChart() {
   const showHeatmap = useUIStore((s) => s.heatmap.tradedVolume);
   const setPanelVisible = useUIStore((s) => s.setPanelVisible);
   const setHeatmapVisible = useUIStore((s) => s.setHeatmapVisible);
+  const footprintBackfill = useUIStore((s) => s.footprintBackfill);
+  const setFootprintBackfill = useUIStore((s) => s.setFootprintBackfill);
+  const setAppView = useUIStore((s) => s.setView);
+  const localTickView = useLocalHistoryStore((s) => s.localTickView);
+  const setLocalTickView = useLocalHistoryStore((s) => s.setLocalTickView);
+  const backfill = useFootprintHistoricalBackfill();
 
-  const allCandles = useMemo(
-    () => (currentCandle ? [...candles, currentCandle] : candles),
-    [candles, currentCandle]
-  );
+  const effectiveTickSize = localTickView ? localTickView.tickSize : tickSize;
+
+  const allCandles = useMemo(() => {
+    if (localTickView) return localTickView.candles;
+    return mergeHistoricalAndLiveCandles(backfill.syntheticCandles, candles, currentCandle);
+  }, [localTickView, backfill.syntheticCandles, candles, currentCandle]);
 
   const viewRef = useRef<View>({ scrollX: 0, scrollY: 0, rowH: ROW_H.initial, colW: COL_W.initial, followX: true, followY: true });
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
@@ -161,7 +172,7 @@ export default function FootprintChart() {
   const layoutRef = useRef<Layout | null>(null);
   const bubblesRef = useRef<Bubble[]>([]);
 
-  const decimals = priceDecimals(tickSize, ticker?.price);
+  const decimals = priceDecimals(effectiveTickSize, ticker?.price);
 
   const draw = useCallback(
     (ctx: CanvasRenderingContext2D, W: number, H: number, p: Palette) => {
@@ -174,17 +185,21 @@ export default function FootprintChart() {
       if (allCandles.length === 0) return;
 
       // ── Price ladder bounds ──
-      const tick = tickSize;
+      const tick = effectiveTickSize;
       let maxPrice = -Infinity;
       let minPrice = Infinity;
       for (const candle of allCandles) {
         const prices = candle.sortedPrices;
-        if (!prices.length) continue;
-        if (prices[prices.length - 1] > maxPrice) maxPrice = prices[prices.length - 1];
-        if (prices[0] < minPrice) minPrice = prices[0];
+        if (prices.length) {
+          if (prices[prices.length - 1] > maxPrice) maxPrice = prices[prices.length - 1];
+          if (prices[0] < minPrice) minPrice = prices[0];
+        } else if (Number.isFinite(candle.high) && Number.isFinite(candle.low)) {
+          if (candle.high > maxPrice) maxPrice = candle.high;
+          if (candle.low < minPrice) minPrice = candle.low;
+        }
       }
       if (!Number.isFinite(maxPrice)) return;
-      const rows = Math.round((maxPrice - minPrice) / tick) + 1;
+      const rows = Math.max(1, Math.round((maxPrice - minPrice) / tick) + 1);
 
       const profileW = showProfile ? Math.round(Math.min(150, Math.max(78, W * 0.12))) : 0;
       const plotL = profileW;
@@ -204,7 +219,9 @@ export default function FootprintChart() {
       const maxScrollX = Math.max(0, contentW - plotW + 40);
       if (view.followX) view.scrollX = 0;
       view.scrollX = Math.min(Math.max(0, view.scrollX), maxScrollX);
-      const lastPrice = ticker?.price ?? allCandles[allCandles.length - 1].close;
+      const lastPrice = localTickView
+        ? allCandles[allCandles.length - 1].close
+        : (ticker?.price ?? allCandles[allCandles.length - 1].close);
       if (view.followY) {
         view.scrollY = totalH <= plotH
           ? (totalH - plotH) / 2
@@ -715,7 +732,7 @@ export default function FootprintChart() {
       ctx.textAlign = "center";
       ctx.fillText(`TICK ${formatPriceValue(tick, priceDecimals(tick))}`, plotR + AXIS_W / 2, HEADER_H / 2 + 1);
     },
-    [allCandles, tickSize, volumeProfile, session, ticker, mode, showProfile, showHeatmap, ind, decimals, liquidations, bigTrades, marketType, microEvents, showLiquidity, depthVersion, liquidity, marketSession, prior, selectedVenues]
+    [allCandles, effectiveTickSize, localTickView, volumeProfile, session, ticker, mode, showProfile, showHeatmap, ind, decimals, liquidations, bigTrades, marketType, microEvents, showLiquidity, depthVersion, liquidity, marketSession, prior, selectedVenues]
   );
 
   const { containerRef, canvasRef, redraw } = useCanvas(draw);
@@ -890,6 +907,25 @@ export default function FootprintChart() {
     }
     const price = layout.yPrice(y);
     setCrosshair(candle.openTime, price);
+    if (candle.isSynthetic) {
+      const pct = candle.open ? ((candle.close - candle.open) / candle.open) * 100 : 0;
+      showTooltip(
+        `${t("历史 K 线", "Historical K-Line")} · ${formatHM(candle.openTime)}`,
+        [
+          `${t("开盘", "Open")}: ${formatPriceValue(candle.open, decimals)}`,
+          `${t("最高", "High")}: ${formatPriceValue(candle.high, decimals)}`,
+          `${t("最低", "Low")}: ${formatPriceValue(candle.low, decimals)}`,
+          `${t("收盘", "Close")}: ${formatPriceValue(candle.close, decimals)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)`,
+          `${t("成交量", "Volume")}: ${formatCompact(candle.volume, 2)}`,
+          `Delta: ${formatSigned(candle.delta, 2)}`,
+          `CVD: ${formatSigned(candle.cumulativeDelta, 2)}`,
+          "",
+          t("由本地 KVP .bin 缓存 / 交易所历史 K 线回填（不含虚拟足迹明细）。", "Backfilled from local KVP .bin cache / historical K-lines (no fabricated footprint levels)."),
+        ].join("\n"),
+        e
+      );
+      return;
+    }
     const level = findLevel(candle, price, layout.tick);
     if (!level) return hideTooltip();
     const share = candle.volume ? (level.totalVolume / candle.volume) * 100 : 0;
@@ -975,8 +1011,12 @@ export default function FootprintChart() {
     redraw();
   };
 
-  const tf = timeframe.toUpperCase();
-  const venueLabel = marketType === "forex" ? t("外汇", "FX") : venueDisplayName(venue, locale);
+  const tf = (localTickView ? localTickView.timeframe : timeframe).toUpperCase();
+  const venueLabel = localTickView
+    ? `${localTickView.feedId} · ${localTickView.day}`
+    : marketType === "forex"
+      ? t("外汇", "FX")
+      : venueDisplayName(venue, locale);
   const modeOptions: { value: FootprintMode; label: string; title: string }[] = [
     { value: "bidask", label: t("买×卖", "Bid × Ask"), title: t("主动卖单 (Bid) × 主动买单 (Ask)", "Sell volume (hit bid) × buy volume (lifted ask)") },
     { value: "delta", label: t("净差 Delta", "Delta"), title: t("每价位主动买减主动卖净差", "Buy minus sell volume per level") },
@@ -985,13 +1025,42 @@ export default function FootprintChart() {
 
   return (
     <Panel
-      title={t("足迹图", "Footprint")} icon={<Icon.Footprint />}
-      subtitle={`${displaySymbol(symbol)} · ${tf} · ${venueLabel}`}
+      title={localTickView ? t("本地逐笔足迹", "Local .vtk Footprint") : t("足迹图", "Footprint")} icon={<Icon.Footprint />}
+      subtitle={`${displaySymbol(localTickView ? localTickView.symbol : symbol)} · ${tf} · ${venueLabel}`}
       className="footprint-panel"
       actions={
         <>
           <Segmented size="xs" value={mode} options={modeOptions} onChange={setMode} ariaLabel={t("足迹图单元格模式", "Footprint cell mode")} />
           <span className="actions-divider" />
+          {!localTickView && marketType !== "forex" && (
+            <>
+              <Button
+                className={`chip ${footprintBackfill ? "is-active" : ""}`}
+                onClick={() => setFootprintBackfill(!footprintBackfill)}
+                title={t("在实时足迹左侧自动回填历史 K 线（参考 KVP 合成蜡烛设计，本地 .bin 优先）", "Backfill historical K-lines left of live footprint (KVP synthetic candles, local .bin cache first)")}
+              >
+                {t("历史回填", "History")}
+              </Button>
+              {footprintBackfill && (
+                <Button
+                  className="chip"
+                  disabled={backfill.loadingEarlier}
+                  onClick={backfill.loadEarlier}
+                  title={t("向左加载更多历史 K 线并缓存到本地", "Load earlier historical K-lines into local cache")}
+                >
+                  {backfill.loadingEarlier ? t("加载中…", "Loading…") : t("← 更早", "← Earlier")}
+                </Button>
+              )}
+              <Button
+                className="chip"
+                onClick={() => setAppView("klines")}
+                title={t("切换到全功能历史 K 线图视图", "Open full Historical K-Line Chart view")}
+              >
+                {t("历史 K 线", "K-Lines")}
+              </Button>
+              <span className="actions-divider" />
+            </>
+          )}
           <IndicatorsMenu />
           <Button
             className={`chip ${showProfile ? "is-active" : ""}`}
@@ -1049,6 +1118,19 @@ export default function FootprintChart() {
         onPointerLeave={handleMouseLeave}
         onDoubleClick={handleDoubleClick}
       >
+        {localTickView && (
+          <div className="local-vtk-banner">
+            <span>
+              <strong>{t("本地逐笔 .vtk 足迹复盘", "Local .vtk Tick Footprint")}</strong>
+              {" · "}
+              {localTickView.symbol} ({localTickView.feedId}) · {localTickView.day} · {localTickView.totalTrades.toLocaleString()} {t("笔成交", "trades")}
+              {localTickView.source === "external-kvp-vtk" ? t(" · 来自 KVP 共享目录", " · KVP External Dir") : ""}
+            </span>
+            <Button className="chip is-primary" onClick={() => setLocalTickView(null)}>
+              {t("返回实时流", "Back to Live")}
+            </Button>
+          </div>
+        )}
         <canvas ref={canvasRef} />
         {allCandles.length === 0 && (
           <div className="canvas-overlay">
@@ -1095,6 +1177,40 @@ function drawCandleColumn(
 ) {
   const cellX = x + STRIP_W + 3;
   const cellW = colW - STRIP_W - 8;
+
+  // KVP-style synthetic historical K-line: crisp candlestick + delta tint, zero fabricated footprint cells.
+  if (candle.isSynthetic) {
+    const up = candle.close >= candle.open;
+    const color = up ? p.buy : p.sell;
+    const cx = x + colW / 2;
+    const yHigh = priceY(candle.high);
+    const yLow = priceY(candle.low) + rowH;
+    const yOpen = priceY(candle.open) + rowH / 2;
+    const yClose = priceY(candle.close) + rowH / 2;
+    const bodyTop = Math.min(yOpen, yClose);
+    const bodyH = Math.max(2, Math.abs(yClose - yOpen));
+    const bodyW = Math.max(6, Math.min(28, colW * 0.44));
+
+    // Subtle column range backdrop tinted by delta polarity
+    const deltaAlpha = candle.volume ? Math.min(0.14, 0.04 + 0.1 * Math.abs(candle.delta / candle.volume)) : 0.04;
+    ctx.fillStyle = withAlpha(candle.delta >= 0 ? p.buy : p.sell, deltaAlpha);
+    ctx.fillRect(x + 2, Math.max(plotT, yHigh), Math.max(1, colW - 4), Math.max(2, Math.min(plotB, yLow) - Math.max(plotT, yHigh)));
+
+    // Wick
+    ctx.fillStyle = withAlpha(color, 0.85);
+    ctx.fillRect(Math.round(cx) - 0.5, yHigh, 1.5, Math.max(2, yLow - yHigh));
+
+    // Body
+    ctx.fillStyle = up ? withAlpha(color, 0.82) : color;
+    ctx.beginPath();
+    ctx.roundRect(cx - bodyW / 2, bodyTop, bodyW, bodyH, 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    return;
+  }
+
   let maxAbsDelta = 0;
   for (const level of candle.levels.values()) maxAbsDelta = Math.max(maxAbsDelta, Math.abs(level.delta));
   const maxVol = candle.maxVolumeAtLevel || 1;

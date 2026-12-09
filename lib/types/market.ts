@@ -170,6 +170,10 @@ export interface FootprintCandle {
   vwap?: number; // session VWAP at the latest trade in this candle
   vwapStd?: number; // volume-weighted σ of session prices at that point
   venueVolumes: Partial<Record<Venue, number>>;
+  /** True when backfilled from historical K-lines (real OHLC/volume/delta, no fabricated footprint levels — KVP pattern). */
+  isSynthetic?: boolean;
+  /** Real or estimated taker buy volume when available. */
+  buyVolume?: number;
 }
 
 // ----------------------------------------------------------

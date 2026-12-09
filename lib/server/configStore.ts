@@ -44,6 +44,23 @@ export interface StoredDataSourceConfig {
   disabledSources: string[];
 }
 
+export interface StoredKlineKeeperConfig {
+  enabled: boolean;
+  autoTrackOpenCharts: boolean;
+  daysBack: number;
+  instruments: string[]; // "feedId|symbol" (matching KVP KlineKeeper)
+}
+
+export interface StoredLocalStorageConfig {
+  /** Custom primary local data root; empty means ~/.order_flow_screener/data */
+  dataDir: string;
+  /** Optional read-only external KVP folders (e.g. D:\Trading Hub or H:\) to read existing .bin / .vtk files */
+  externalKvpDirs: string[];
+  /** Auto-backfill historical K-lines into the Footprint chart */
+  autoBackfillFootprint: boolean;
+  klineKeeper: StoredKlineKeeperConfig;
+}
+
 export interface AppConfig {
   llm: {
     activeProviderId: string;
@@ -52,6 +69,7 @@ export interface AppConfig {
     providers: Record<string, LLMProviderConfig>;
   };
   dataSources: StoredDataSourceConfig;
+  storage: StoredLocalStorageConfig;
 }
 
 export const DEFAULT_LLM_PROVIDERS: Record<string, LLMProviderConfig> = {
@@ -238,6 +256,17 @@ export function createDefaultConfig(): AppConfig {
       siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
       disabledSources: [],
     },
+    storage: {
+      dataDir: "",
+      externalKvpDirs: [],
+      autoBackfillFootprint: true,
+      klineKeeper: {
+        enabled: false,
+        autoTrackOpenCharts: true,
+        daysBack: 90,
+        instruments: ["binance-futures|BTCUSDT"],
+      },
+    },
   };
 }
 
@@ -303,6 +332,34 @@ export function loadConfig(): AppConfig {
           disabledSources: Array.isArray(parsed.dataSources.disabledSources)
             ? parsed.dataSources.disabledSources.filter((s): s is string => typeof s === "string")
             : [],
+        };
+      }
+      if (parsed.storage && typeof parsed.storage === "object") {
+        const s = parsed.storage as Partial<StoredLocalStorageConfig>;
+        const kk = (s.klineKeeper ?? {}) as Partial<StoredKlineKeeperConfig>;
+        cfg.storage = {
+          dataDir: typeof s.dataDir === "string" ? s.dataDir.trim() : cfg.storage.dataDir,
+          externalKvpDirs: Array.isArray(s.externalKvpDirs)
+            ? s.externalKvpDirs.filter((d): d is string => typeof d === "string" && d.trim().length > 0).map((d) => d.trim())
+            : cfg.storage.externalKvpDirs,
+          autoBackfillFootprint:
+            typeof s.autoBackfillFootprint === "boolean"
+              ? s.autoBackfillFootprint
+              : cfg.storage.autoBackfillFootprint,
+          klineKeeper: {
+            enabled: typeof kk.enabled === "boolean" ? kk.enabled : cfg.storage.klineKeeper.enabled,
+            autoTrackOpenCharts:
+              typeof kk.autoTrackOpenCharts === "boolean"
+                ? kk.autoTrackOpenCharts
+                : cfg.storage.klineKeeper.autoTrackOpenCharts,
+            daysBack:
+              typeof kk.daysBack === "number" && Number.isFinite(kk.daysBack)
+                ? Math.min(3650, Math.max(1, Math.round(kk.daysBack)))
+                : cfg.storage.klineKeeper.daysBack,
+            instruments: Array.isArray(kk.instruments)
+              ? kk.instruments.filter((x): x is string => typeof x === "string" && x.includes("|")).slice(0, 60)
+              : cfg.storage.klineKeeper.instruments,
+          },
         };
       }
     } catch {

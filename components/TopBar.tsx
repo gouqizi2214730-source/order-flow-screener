@@ -329,6 +329,7 @@ export default function TopBar() {
           ariaLabel={t("主视图", "View")}
           options={[
             { value: "terminal", label: <span className="view-switch-label"><Icon.Footprint /><span className="hide-compact">{t("主终端", "Terminal")}</span></span>, title: t("足迹图、订单簿、逐笔与量化副图", "Footprint, book, tape and studies") },
+            { value: "klines", label: <span className="view-switch-label"><Icon.History /><span className="hide-compact">{t("历史 K 线", "K-Lines")}</span></span>, title: t("历史 K 线图、多周期缩放、本地 KVP .bin 离线缓存与 CSV 导出", "Historical K-Line chart with local KVP .bin cache and multi-timeframe analysis") },
             { value: "surfaces", label: <span className="view-switch-label"><Icon.Box /><span className="hide-compact">{t("3D 曲面", "3D Surfaces")}</span></span>, title: t("3D 流动性、强平、资金费率与持仓曲面", "Liquidity, liquidation, funding and OI surfaces in 3D") },
           ]}
         />
@@ -343,6 +344,15 @@ export default function TopBar() {
         >
           <Icon.Sparkles />
           <span className="hide-compact">{t("AI 诊断", "AI")}</span>
+        </button>
+        <button
+          type="button"
+          className="ui-button"
+          onClick={() => setControlCenterTab("localdata")}
+          data-hint={t("下载历史 K 线 (.bin) 与逐笔 (.vtk) 到本地 / 挂载 KVP 数据目录", "Download Historical K-Lines & Ticks Locally / KVP Storage")}
+        >
+          <Icon.Database />
+          <span className="hide-compact">{t("本地数据", "Local Data")}</span>
         </button>
         <button
           type="button"

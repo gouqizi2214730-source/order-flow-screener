@@ -16,6 +16,7 @@ const config: Config = {
     }],
   },
   testMatch: ["**/__tests__/**/*.test.ts"],
+  modulePathIgnorePatterns: ["<rootDir>/.next/", "<rootDir>/desktop/", "<rootDir>/dist/"],
 };
 
 export default config;

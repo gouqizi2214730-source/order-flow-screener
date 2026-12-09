@@ -191,7 +191,7 @@ async function runSelfTest() {
   logLine("=== [Self-Test] Starting OrderFlowScreener v2.8 Desktop Self-Test ===");
   const iconPath = resolveIconPath();
   if (!iconPath) throw new Error("256px icon app_icon_v230.ico missing");
-  logLine(`[PASS] 1/6 Icon verified: ${iconPath}`);
+  logLine(`[PASS] 1/7 Icon verified: ${iconPath}`);
 
   const port = await findAvailablePort(18787);
   startEmbeddedServer(port);
@@ -199,27 +199,27 @@ async function runSelfTest() {
   try {
     const health = await waitForHealth(port, 35000);
     if (health.status !== "ok") throw new Error("Unexpected /api/health status");
-    logLine(`[PASS] 2/6 /api/health OK (${health.version}, runtime=${health.runtime})`);
+    logLine(`[PASS] 2/7 /api/health OK (${health.version}, runtime=${health.runtime})`);
 
     const home = await httpRequest(`http://127.0.0.1:${port}/`, { timeout: 10000 });
     if (home.status !== 200 || home.body.length < 200) {
       throw new Error(`Unexpected root HTML status=${home.status}, len=${home.body.length}`);
     }
-    logLine(`[PASS] 3/6 Root terminal page rendered (${home.body.length} bytes)`);
+    logLine(`[PASS] 3/7 Root terminal page rendered (${home.body.length} bytes)`);
 
     const models = await httpRequest(`http://127.0.0.1:${port}/api/v1/models`, { timeout: 5000 });
     const modelsJson = JSON.parse(models.body);
     if (models.status !== 200 || modelsJson.object !== "list" || !Array.isArray(modelsJson.data)) {
       throw new Error("Invalid /api/v1/models payload");
     }
-    logLine(`[PASS] 4/6 OpenAI-compatible /api/v1/models OK (${modelsJson.data.length} models)`);
+    logLine(`[PASS] 4/7 OpenAI-compatible /api/v1/models OK (${modelsJson.data.length} models)`);
 
     const ds = await httpRequest(`http://127.0.0.1:${port}/api/datasources`, { timeout: 5000 });
     const dsJson = JSON.parse(ds.body);
     if (ds.status !== 200 || !Array.isArray(dsJson.gateways) || dsJson.gateways.length !== 12) {
       throw new Error("Expected 12 market data gateways in /api/datasources");
     }
-    logLine(`[PASS] 5/6 /api/datasources OK (${dsJson.gateways.length} gateways)`);
+    logLine(`[PASS] 5/7 /api/datasources OK (${dsJson.gateways.length} gateways)`);
 
     const comp = await httpRequest(`http://127.0.0.1:${port}/api/v1/chat/completions`, {
       method: "POST",
@@ -235,8 +235,15 @@ async function runSelfTest() {
     if (comp.status !== 200 || content.length < 20) {
       throw new Error(`Unexpected /api/v1/chat/completions response status=${comp.status}`);
     }
-    logLine(`[PASS] 6/6 /api/v1/chat/completions OK (${content.length} chars, mode=${compJson.mode})`);
-    logLine("=== [Self-Test] ALL 6 CHECKS PASSED (EXIT 0) ===");
+    logLine(`[PASS] 6/7 /api/v1/chat/completions OK (${content.length} chars, mode=${compJson.mode})`);
+
+    const storage = await httpRequest(`http://127.0.0.1:${port}/api/storage/datasets`, { timeout: 5000 });
+    const storageJson = JSON.parse(storage.body);
+    if (storage.status !== 200 || !storageJson.primaryRoot || !Array.isArray(storageJson.datasets)) {
+      throw new Error(`Invalid /api/storage/datasets response status=${storage.status}`);
+    }
+    logLine(`[PASS] 7/7 /api/storage/datasets OK (root=${storageJson.primaryRoot}, datasets=${storageJson.datasets.length})`);
+    logLine("=== [Self-Test] ALL 7 CHECKS PASSED (EXIT 0) ===");
   } finally {
     stopEmbeddedServer();
   }
@@ -289,6 +296,21 @@ function setupIpcHandlers() {
       }
     } catch {
       // Ignore invalid URL
+    }
+  });
+
+  ipcMain.handle("orderflow:open-path", async (_evt, targetPath) => {
+    try {
+      if (typeof targetPath !== "string" || !targetPath.trim()) {
+        return { ok: false, error: "Invalid path" };
+      }
+      const resolved = path.resolve(targetPath.trim());
+      fs.mkdirSync(resolved, { recursive: true });
+      const errMsg = await shell.openPath(resolved);
+      if (errMsg) return { ok: false, error: errMsg };
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
 

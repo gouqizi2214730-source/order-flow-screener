@@ -41,6 +41,8 @@ import {
   RefreshCw,
   Send,
   Rocket,
+  Database,
+  FolderOpen,
   type LucideProps,
 } from "lucide-react";
 
@@ -87,4 +89,6 @@ export const Icon = {
   Refresh: () => <RefreshCw {...base} size={14} />,
   Send: () => <Send {...base} size={14} />,
   Rocket: () => <Rocket {...base} size={14} />,
+  Database: () => <Database {...base} size={14} />,
+  Folder: () => <FolderOpen {...base} size={14} />,
 };

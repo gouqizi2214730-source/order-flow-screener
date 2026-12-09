@@ -11,7 +11,9 @@
 | **安全服务端配置层 (`lib/server/`)** | 原子写入 `~/.order_flow_screener/config.json`，所有管理接口严格校验本机来源（无 `CORS: *`）并对所有 API Key 脱敏返回，彻底杜绝明文密钥泄露 |
 | **AI 订单流流式研判 (`AIAnalysisDrawer`)** | 实时抽取终端真实 `MicrostructureSnapshot`（足迹图/VWAP/POC/CVD/OBI/OI 四象限/爆仓/吸收/冰山），支持 Ollama / LM Studio / vLLM 免 Key 与 9 大云端模型 SSE 流式诊断，离线自动切换真实数据确定性诊断，并提供本机 `/api/v1/chat/completions` OpenAI 兼容网关 |
 | **12 大数据源并发测速与热生效** | `Promise.allSettled` 真并发延迟探测全部 12 家交易所/外汇网关；修复 Finnhub Key 写死编译期的缺陷，保存后立即热生效 |
-| **Windows 一体化桌面端 (`desktop/`)** | `Next.js standalone` + Electron 桌面壳（`ELECTRON_RUN_AS_NODE=1` 内嵌 Node，无需用户预装 Node/Python），支持 256px 图标、系统托盘、`--mode self-test` 端到端 CI 自检及 Inno Setup `/VERYSILENT` 静默升级 |
+| **KVP 兼容本地数据中心 (`LocalDataCenter`)** | 参考 KVP (Trading Hub) 架构实现按月二进制 `.bin`（105 字节精确兼容 C# `Decimal`）历史 K 线缓存与 `VTK1` 压缩 `.vtk` 逐笔归档；支持免 Key 拉取 Binance Vision 月/日包、Bybit 公开归档与 OKX 历史 K 线，支持后台 `KlineKeeper` 增量同步、CSV 导出、以及**只读一键挂载本机已有 KVP 数据目录**零重复下载 |
+| **历史 K 线与足迹图无缝回填 (`HistoricalKlineChart`)** | 新增独立「历史 K 线」工作台（蜡烛 / OHLC 柱 / 平均 K 线 / 收盘线、1m~1D 周期、24H~2Y 快捷/自定义区间、EMA 20/50 + VWAP + BOLL + 成交量/Delta/CVD 副图、离线仅读本地模式与实时右缘拼接）；主足迹图支持左侧自动回填 KVP 风格合成历史 K 线，并可直接加载本地 `.vtk` 日包做真实逐笔足迹复盘 |
+| **Windows 一体化桌面端 (`desktop/`)** | `Next.js standalone` + Electron 桌面壳（`ELECTRON_RUN_AS_NODE=1` 内嵌 Node，无需用户预装 Node/Python），支持 256px 图标、系统托盘、`openPath` 本地数据目录直开、`--mode self-test` 端到端 CI 自检及 Inno Setup `/VERYSILENT` 静默升级 |
 
 ## 二、 支持的市场与核心功能（完整同步 v2.8.0）
 

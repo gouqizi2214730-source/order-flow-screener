@@ -5,8 +5,8 @@ import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n";
 import type { HeatmapSettings, PanelVisibility, ToolProfile } from "@/lib/types/market";
 import type { SurfaceKind } from "@/lib/engine/surfaces";
 
-/** The terminal workspace, or the full-window 3D surfaces view. */
-export type AppView = "terminal" | "surfaces";
+/** The terminal workspace, full historical K-line view, or full-window 3D surfaces view. */
+export type AppView = "terminal" | "klines" | "surfaces";
 
 // Workspace presets. Each profile is a starting layout; panels stay
 // individually toggleable from the Panels menu.
@@ -105,10 +105,12 @@ interface UIStore {
   cvdView: CvdView;
   liquidationView: LiquidationView;
   aiDrawerOpen: boolean;
-  controlCenterTab: "datasources" | "updater" | null;
+  controlCenterTab: "datasources" | "localdata" | "updater" | null;
+  footprintBackfill: boolean;
   setLocale: (locale: Locale) => void;
   setAiDrawerOpen: (open: boolean) => void;
-  setControlCenterTab: (tab: "datasources" | "updater" | null) => void;
+  setControlCenterTab: (tab: "datasources" | "localdata" | "updater" | null) => void;
+  setFootprintBackfill: (enabled: boolean) => void;
   setCvdView: (view: CvdView) => void;
   setLiquidationView: (view: LiquidationView) => void;
   setView: (view: AppView) => void;
@@ -140,9 +142,11 @@ export const useUIStore = create<UIStore>()(
       liquidationView: "timeline",
       aiDrawerOpen: false,
       controlCenterTab: null,
+      footprintBackfill: true,
       setLocale: (locale) => set({ locale }),
       setAiDrawerOpen: (aiDrawerOpen) => set({ aiDrawerOpen }),
       setControlCenterTab: (controlCenterTab) => set({ controlCenterTab }),
+      setFootprintBackfill: (footprintBackfill) => set({ footprintBackfill }),
       setCvdView: (cvdView) => set({ cvdView }),
       setLiquidationView: (liquidationView) => set({ liquidationView }),
       setView: (view) => set({ view }),
@@ -190,6 +194,7 @@ export const useUIStore = create<UIStore>()(
         surface: state.surface,
         cvdView: state.cvdView,
         liquidationView: state.liquidationView,
+        footprintBackfill: state.footprintBackfill,
       }),
       // v3 (glass redesign): keep everything, but fold away the prior-day
       // levels that earlier versions switched on by default.

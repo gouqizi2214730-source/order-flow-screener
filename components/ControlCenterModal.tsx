@@ -6,6 +6,7 @@ import { useRuntimeConfigStore } from "@/lib/store/runtimeConfigStore";
 import { Icon } from "@/components/ui/Icons";
 import { Button, Segmented } from "@/components/ui/Primitives";
 import { useLocale } from "@/hooks/useLocale";
+import LocalDataCenter from "@/components/LocalDataCenter";
 import type { DataSourceGateway, DataSourceProbeResult } from "@/lib/server/dataSourceService";
 import type { UpdateCheckResult } from "@/lib/server/updaterService";
 
@@ -157,7 +158,12 @@ export default function ControlCenterModal() {
         if (e.target === e.currentTarget) setTab(null);
       }}
     >
-      <section className="cc-modal" role="dialog" aria-modal="true" aria-label={t("系统控制中心", "Control Center")}>
+      <section
+        className={`cc-modal ${tab === "localdata" ? "is-wide" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("系统控制中心", "Control Center")}
+      >
         <header className="cc-head">
           <div className="cc-head-left">
             <Icon.Server />
@@ -169,6 +175,7 @@ export default function ControlCenterModal() {
             onChange={setTab}
             ariaLabel={t("控制中心模块", "Control center section")}
             options={[
+              { value: "localdata", label: t("本地数据与 KVP 存储", "Local Data & KVP") },
               { value: "datasources", label: t("12 大数据源网关", "12 Data Sources") },
               { value: "updater", label: t("自动更新与上游同步", "Updates & Sync") },
             ]}
@@ -178,7 +185,11 @@ export default function ControlCenterModal() {
           </Button>
         </header>
 
-        {tab === "datasources" ? (
+        {tab === "localdata" ? (
+          <div className="cc-body cc-body-localdata">
+            <LocalDataCenter />
+          </div>
+        ) : tab === "datasources" ? (
           <div className="cc-body">
             <div className="cc-toolbar">
               <div className="cc-field">

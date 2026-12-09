@@ -12,6 +12,7 @@ import { useLayoutStore } from "@/lib/store/layoutStore";
 import { useRuntimeConfigStore } from "@/lib/store/runtimeConfigStore";
 import GridWorkspace from "@/components/GridWorkspace";
 import SurfacesView from "@/components/SurfacesView";
+import HistoricalKlineChart from "@/components/HistoricalKlineChart";
 import AIAnalysisDrawer from "@/components/AIAnalysisDrawer";
 import ControlCenterModal from "@/components/ControlCenterModal";
 import { applyTheme } from "@/lib/theme";
@@ -104,6 +105,8 @@ function SessionTerminal() {
 
       {view === "surfaces" ? (
         <SurfacesView />
+      ) : view === "klines" ? (
+        <HistoricalKlineChart />
       ) : layoutMode === "grid" ? (
         <GridWorkspace />
       ) : (
